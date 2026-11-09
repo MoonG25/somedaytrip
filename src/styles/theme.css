@@ -396,6 +396,119 @@ b.bb-amt {
   padding: 0 12px;
   font-size: 13px;
 }
+.bb-who {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -2px;
+}
+.bb-booked {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px dashed var(--line-strong, var(--line));
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.bb-booked.on {
+  border: 1px solid transparent;
+  background: color-mix(in oklab, #1f9d55 14%, var(--paper));
+  color: #17803f;
+}
+.bb-who label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+}
+.bb-who input {
+  min-width: 0;
+  width: 100%;
+  max-width: 180px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+}
+.bb-who input:hover {
+  background: var(--field);
+}
+.bb-who input:focus {
+  border-color: var(--ink);
+  background: var(--paper);
+}
+/* 승객이 고친 줄: 아직 제안 전 */
+.bb-row.is-changed {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--accent) 8%, transparent), transparent 70%);
+}
+/* 대기 중인 예산 제안 */
+.bb-pend {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.bb-pend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px dashed color-mix(in oklab, var(--accent) 45%, var(--line));
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--accent) 5%, var(--paper));
+}
+.bb-pend-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+}
+.bb-pend-text b {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.bb-pend-act {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+/* 승객: 고친 걸 모아 보내기 */
+.bb-send {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 30px -18px rgb(20 30 50 / 0.4);
+}
+.bb-send p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 13.5px;
+}
+.bb-send .inp {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+}
 @media (max-width: 560px) {
   .bb-row {
     grid-template-columns: 10px minmax(0, 1fr) auto 32px;
@@ -988,4 +1101,27 @@ button.go-pick:hover {
 /* 메모는 한 줄만 (눌러서 펼친다) */
 .ri-note.is-long:not(.is-open) {
   -webkit-line-clamp: 1;
+}
+
+/* 제안 상세: 예산·정보·링크 변경 */
+.meta-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+}
+.meta-card b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.meta-card.is-rejected b,
+.meta-card.is-withdrawn b {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+.meta-pend {
+  margin: 0 0 16px;
 }

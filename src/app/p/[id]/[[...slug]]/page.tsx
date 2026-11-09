@@ -13,6 +13,7 @@ import PlanShell from '@/components/collab/PlanShell';
 import BudgetBoard from '@/components/collab/BudgetBoard';
 import { ago } from '@/components/collab/util';
 import { opCounts } from '@/lib/proposals';
+import { pendingMeta, isBudgetOp } from '@/lib/meta';
 import { SITE } from '@/lib/site';
 import type { HistoryKind, ProposalStatus } from '@/lib/types';
 
@@ -96,7 +97,7 @@ export default async function PlanPage({ params }: Props) {
       </PlanShell>
       <section className="container plan-prep">
         <LegacyBlock html={renderPrep(p, { owner })} plan={p} owner={owner} />
-        <BudgetBoard plan={b.plan} owner={owner} />
+        <BudgetBoard plan={b.plan} owner={owner} pending={pendingMeta(pending).filter((x) => isBudgetOp(x.op) || (x.op.type === 'info' && x.op.field === 'travelers'))} mine={mine} />
       </section>
 
       <section className="container plan-collab" id="proposals">
@@ -120,7 +121,7 @@ export default async function PlanPage({ params }: Props) {
                       <span className="mono faint">#{x.no}</span> {x.title}
                     </b>
                     <small className="mono">
-                      {x.authorName} · {ago(x.createdAt)} · {opCounts(x.ops)}
+                      {x.authorName} · {ago(x.createdAt)} · {[opCounts(x.ops), x.meta?.length ? `예산·정보 ${x.meta.length}` : ''].filter(Boolean).join(' · ')}
                     </small>
                   </span>
                   <span className="pr-go mono">{x.status === 'open' && owner ? 'REVIEW →' : 'VIEW →'}</span>

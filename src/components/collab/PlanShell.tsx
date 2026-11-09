@@ -6,11 +6,13 @@ import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import type { Item, Plan, Proposal } from '@/lib/types';
 import { pendingGroups } from '@/lib/proposals';
+import { pendingMeta } from '@/lib/meta';
 import { changePassword, claimPlan, deletePlan, login, logout, rejectAll, rekeyPlan, saveTicket, unsaveTicket, updatePlan } from '@/app/actions';
 import { SaveTicketModal } from '../auth/SaveTicket';
 import { forgetPlan, rememberPlan } from '@/lib/mine';
 import Itinerary from './Itinerary';
 import PlanLinks from './PlanLinks';
+import MetaPanel, { InfoProposeModal } from './MetaPanel';
 import BoardingGate from './BoardingGate';
 import PrepBoard, { infoOf } from './PrepBoard';
 import Modal from './Modal';
@@ -41,11 +43,11 @@ export default function PlanShell({
   children?: React.ReactNode;
 }) {
   // 검토할 것: 같은 걸 원한 변경은 하나로 센다
-  const open = pendingGroups(items, pending).length;
+  const open = pendingGroups(items, pending).length + pendingMeta(pending).length;
   const router = useRouter();
   const [preview, setPreview] = useState(false);
   const [welcome, setWelcome] = useState(false);
-  const [modal, setModal] = useState<'share' | 'login' | 'password' | 'publish' | 'save' | null>(null);
+  const [modal, setModal] = useState<'share' | 'login' | 'password' | 'publish' | 'save' | 'info' | null>(null);
   // 지갑(계정)에 저장됐는지. 로그인 안 했으면 이 브라우저에만 있다
   const [saved, setSaved] = useState(!!account?.saved);
   // 탑승 직후 저장 권유 (로그인 안 한 승객, 계획마다 한 번)
@@ -155,7 +157,7 @@ export default function PlanShell({
               </>
             ) : (
               <>
-                <span className="role-chip mono">PASSENGER</span> 일정을 고치면 <b>제안</b>으로 모였다가, 기장(<b>{plan.ownerName}</b>)이 수락하면 반영돼요.
+                <span className="role-chip mono">PASSENGER</span> 일정·예산·정보를 고치면 <b>제안</b>으로 모였다가, 기장(<b>{plan.ownerName}</b>)이 수락하면 반영돼요.
               </>
             )}
           </div>
@@ -171,6 +173,11 @@ export default function PlanShell({
             <button type="button" className="btn btn--sm" onClick={() => setModal('share')}>
               🔗 공유
             </button>
+            {!owner ? (
+              <button type="button" className="btn btn--sm" onClick={() => setModal('info')}>
+                ✎ 정보 고치자고 하기
+              </button>
+            ) : null}
             {plan.visibility === 'public' && !owner ? (
               <a className="btn btn--sm btn--ghost" href={`/new?from=${plan.id}`}>
                 ⧉ 이 계획으로 내 계획 만들기
@@ -326,11 +333,13 @@ export default function PlanShell({
         </div>
       ) : null}
       {owner ? <PrepBoard plan={plan} items={items} proposals={proposals} onShare={() => setModal('share')} /> : null}
+      <MetaPanel plan={plan} owner={owner} pending={pending} mine={mine} />
       <PlanLinks plan={plan} owner={owner} />
       {children}
       <Itinerary plan={plan} items={items} owner={owner} pending={pending} mine={mine} />
 
       <ShareModal open={modal === 'share'} plan={plan} welcome={welcome} canSave={!account} onSave={() => (setWelcome(false), setModal('save'))} onClose={() => (setModal(null), setWelcome(false))} />
+      <InfoProposeModal plan={plan} open={modal === 'info'} onClose={() => setModal(null)} />
       <SaveTicketModal open={modal === 'save'} planId={plan.id} title={plan.title} presetNick={isOwner ? plan.ownerName : undefined} onClose={() => setModal(null)} />
       <LoginModal
         open={modal === 'login'}

@@ -38,6 +38,7 @@ const toProposal = (x: R): Proposal => ({
   message: x.message,
   baseVersion: x.base_version,
   ops: x.ops,
+  ...(x.meta?.length ? { meta: x.meta } : {}),
   status: x.status,
   createdAt: ms(x.created_at),
   ...(x.decided_at ? { decidedAt: ms(x.decided_at) } : {}),
@@ -103,9 +104,9 @@ export class PgRepo extends BaseRepo {
   }
 
   private upsertProposal(tx: Sql, planId: string, x: Proposal) {
-    return tx`insert into proposals (id, plan_id, no, author_id, author_name, title, message, base_version, ops, status, created_at, decided_at, note, skipped)
-      values (${x.id}, ${planId}, ${x.no}, ${x.authorId}, ${x.authorName}, ${x.title}, ${x.message}, ${x.baseVersion}, ${tx.json(x.ops as never)}, ${x.status}, ${new Date(x.createdAt)}, ${x.decidedAt ? new Date(x.decidedAt) : null}, ${x.note ?? null}, ${x.skipped ?? null})
-      on conflict (id) do update set ops = excluded.ops, status = excluded.status, decided_at = excluded.decided_at, note = excluded.note, skipped = excluded.skipped`;
+    return tx`insert into proposals (id, plan_id, no, author_id, author_name, title, message, base_version, ops, meta, status, created_at, decided_at, note, skipped)
+      values (${x.id}, ${planId}, ${x.no}, ${x.authorId}, ${x.authorName}, ${x.title}, ${x.message}, ${x.baseVersion}, ${tx.json(x.ops as never)}, ${x.meta?.length ? tx.json(x.meta as never) : null}, ${x.status}, ${new Date(x.createdAt)}, ${x.decidedAt ? new Date(x.decidedAt) : null}, ${x.note ?? null}, ${x.skipped ?? null})
+      on conflict (id) do update set ops = excluded.ops, meta = excluded.meta, status = excluded.status, decided_at = excluded.decided_at, note = excluded.note, skipped = excluded.skipped`;
   }
 
   protected async read(id: string) {

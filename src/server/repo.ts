@@ -8,9 +8,10 @@
 import 'server-only';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Bundle, HistoryEntry, HistoryKind, Item, Op, Plan, PlanInfo, Proposal } from '@/lib/types';
+import type { Bundle, HistoryEntry, HistoryKind, Item, MetaOp, Op, Plan, PlanInfo, Proposal } from '@/lib/types';
 import { applyOps, describeOps, findConflicts, opCounts, sortItems } from '@/lib/proposals';
-import { cleanInfo, cleanItem, cleanOps, planSlug } from '@/lib/clean';
+import { cleanInfo, cleanItem, cleanMeta, cleanOps, planSlug } from '@/lib/clean';
+import { applyMeta, describeMeta, metaText, withBudgetIds } from '@/lib/meta';
 import { CHECK_LEN, CHECK_MAX } from '@/lib/suggest';
 import { checkSecret, makeSecret, sha256, uid, type Secret } from './secret';
 
@@ -34,6 +35,8 @@ export interface ProposalInput {
   message: string;
   baseVersion: number;
   ops: Op[];
+  /** 일정 밖 변경 (예산·정보·링크) */
+  meta?: MetaOp[];
 }
 
 export interface Repo {
@@ -56,6 +59,9 @@ export interface Repo {
   /** 변경 하나씩 결정. force면 그 사이 바뀐 칸도 제안대로 덮어쓴다 */
   decideOps(id: string, token: string, list: OpDecision[], force?: boolean): Promise<{ accepted: number; rejected: number }>;
   withdrawOp(id: string, no: number, index: number, authorIds: string[]): Promise<void>;
+  /** 일정 밖 변경(예산·정보·링크) 하나 반영·거절 (기장) */
+  decideMeta(id: string, token: string, no: number, index: number, decision: 'accept' | 'reject'): Promise<void>;
+  withdrawMeta(id: string, no: number, index: number, authorIds: string[]): Promise<void>;
   /** 계정 기장에게 기장 토큰을 준다 (계정 소유는 호출하는 쪽에서 확인한다) */
   grant(id: string): Promise<string>;
   /** 계정 기장이 지금 비밀번호 없이 계획 비밀번호를 정한다 (기장 토큰 필요) */
@@ -78,13 +84,29 @@ export interface OpDecision {
 
 /** 제안의 변경이 모두 결정되면 제안 상태를 정한다 */
 export function settle(pr: Proposal) {
-  if (pr.status !== 'open' || pr.ops.some((o) => !o.state)) return;
+  const all: { state?: Op['state'] }[] = [...pr.ops, ...(pr.meta || [])];
+  if (pr.status !== 'open' || all.some((o) => !o.state)) return;
   // 같은 걸 원한 다른 제안이 반영돼 정리된 것(superseded)도 바람이 이뤄졌으니 반영으로 센다
-  const ok = (o: Op) => o.state === 'accepted' || o.state === 'superseded';
-  const acc = pr.ops.filter(ok).length;
-  pr.status = acc === pr.ops.length ? 'accepted' : acc ? 'partial' : pr.ops.every((o) => o.state === 'withdrawn') ? 'withdrawn' : 'rejected';
+  const ok = (o: { state?: Op['state'] }) => o.state === 'accepted' || o.state === 'superseded';
+  const acc = all.filter(ok).length;
+  pr.status = acc === all.length ? 'accepted' : acc ? 'partial' : all.every((o) => o.state === 'withdrawn') ? 'withdrawn' : 'rejected';
   if (pr.status === 'partial') pr.skipped = pr.ops.map((o, i) => (ok(o) ? -1 : i)).filter((i) => i >= 0);
   pr.decidedAt = Date.now();
+}
+
+/** 제안의 일정 밖 변경 하나를 계획에 반영 (기간이 줄면 넘치는 날의 일정은 날짜 미정으로) */
+export function applyMetaTo(r: { plan: Plan; items: Item[] }, op: MetaOp) {
+  const { id: _i, slug: _s, version: _v, createdAt: _c, updatedAt: _u, sample: _x, copiedFrom: _f, ...info } = r.plan;
+  let next: PlanInfo;
+  try {
+    next = cleanInfo(applyMeta(info as PlanInfo, op));
+  } catch (e) {
+    throw new RepoError((e as Error).message, 'conflict');
+  }
+  r.plan = { ...r.plan, ...next, checklist: r.plan.checklist, slug: planSlug(next) };
+  let moved = 0;
+  r.items = r.items.map((i) => (i.day != null && i.day > next.days ? (moved++, { ...i, day: null }) : i));
+  if (moved) r.plan.version++;
 }
 
 /** 저장소 안에서 다루는 계획 한 건 (비밀 포함) */
@@ -96,7 +118,7 @@ export interface Row extends Bundle {
   recent: Record<string, number[]>;
 }
 
-export const strip = (r: Row): Bundle => ({ plan: r.plan, items: sortItems(r.items), proposals: r.proposals, history: r.history });
+export const strip = (r: Row): Bundle => ({ plan: { ...r.plan, budgetItems: withBudgetIds(r.plan.budgetItems || []) }, items: sortItems(r.items), proposals: r.proposals, history: r.history });
 const HISTORY_MAX = 300;
 
 /** 추가하는 일정의 id가 이미 있는 일정이나 다른 추가와 겹치면 새 id를 준다 (겹치면 수락할 때 추가가 빠진다) */
@@ -305,7 +327,8 @@ export abstract class BaseRepo implements Repo {
 
   async propose(id: string, p: ProposalInput) {
     const cleaned = cleanOps(p.ops);
-    if (!cleaned.length) throw new RepoError('제안할 변경이 없어요', 'invalid');
+    const meta = cleanMeta(p.meta);
+    if (!cleaned.length && !meta.length) throw new RepoError('제안할 변경이 없어요', 'invalid');
     return this.mutate(id, (r) => {
       const ops = freshAddIds(cleaned, r.items);
       // 같은 사람이 10분에 5번 넘게 보내면 잠깐 막는다 (공개 계획 도배 방지)
@@ -322,15 +345,16 @@ export abstract class BaseRepo implements Repo {
         no,
         authorId: p.authorId,
         authorName: p.authorName.trim().slice(0, 20) || '승객',
-        title: p.title.trim().slice(0, 80) || describeOps(ops, r.items),
+        title: p.title.trim().slice(0, 80) || [ops.length ? describeOps(ops, r.items) : '', meta.length ? describeMeta(meta, withBudgetIds(r.plan.budgetItems)) : ''].filter(Boolean).join(', ').slice(0, 80),
         message: p.message.trim().slice(0, 1000),
         baseVersion: Number(p.baseVersion) || r.plan.version,
         ops,
+        ...(meta.length ? { meta } : {}),
         status: 'open',
         createdAt: now,
       };
       r.proposals.unshift(pr);
-      this.log(r, 'proposed', pr.authorName, `#${no} '${pr.title}' 제안 (${opCounts(ops)})`, no);
+      this.log(r, 'proposed', pr.authorName, `#${no} '${pr.title}' 제안 (${[opCounts(ops), meta.length ? `그 밖 ${meta.length}` : ''].filter(Boolean).join(' · ')})`, no);
       this.touch(r);
       return pr;
     });
@@ -348,18 +372,34 @@ export abstract class BaseRepo implements Repo {
         const conflicts = findConflicts(r.items, pr.ops).filter((c) => !done.has(c.op));
         if (conflicts.length && !skipConflicts) throw new RepoError('그 사이 계획이 바뀌어서 겹치는 변경이 있어요', 'conflict');
         const skip = new Set([...done, ...conflicts.map((c) => c.op)]);
-        if (skip.size === pr.ops.length) throw new RepoError('반영할 수 있는 변경이 하나도 없어요', 'conflict');
-        r.items = applyOps(r.items, pr.ops, skip);
-        r.plan.version++;
+        // 일정 밖 변경: 반영할 수 없는 것(그 사이 지워진 예산 줄 등)은 건너뛴다
+        let metaOk = 0;
+        for (const m of pr.meta || []) {
+          if (m.state) continue;
+          try {
+            applyMetaTo(r, m);
+            m.state = 'accepted';
+            metaOk++;
+          } catch {
+            m.state = 'rejected';
+          }
+        }
+        if (skip.size === pr.ops.length && !metaOk) throw new RepoError('반영할 수 있는 변경이 하나도 없어요', 'conflict');
+        if (skip.size < pr.ops.length) {
+          r.items = applyOps(r.items, pr.ops, skip);
+          r.plan.version++;
+        }
         pr.ops.forEach((o, i) => {
           if (!o.state) o.state = skip.has(i) ? 'rejected' : 'accepted';
         });
-        const acc = pr.ops.filter((o) => o.state === 'accepted').length;
-        pr.status = acc === pr.ops.length ? 'accepted' : 'partial';
+        const all: { state?: Op['state'] }[] = [...pr.ops, ...(pr.meta || [])];
+        const acc = all.filter((o) => o.state === 'accepted').length;
+        pr.status = acc === all.length ? 'accepted' : 'partial';
         if (pr.status === 'partial') pr.skipped = pr.ops.map((o, i) => (o.state === 'accepted' ? -1 : i)).filter((i) => i >= 0);
       } else {
         pr.ops.forEach((o) => (o.state ||= 'rejected'));
-        pr.status = pr.ops.some((o) => o.state === 'accepted') ? 'partial' : 'rejected';
+        (pr.meta || []).forEach((o) => (o.state ||= 'rejected'));
+        pr.status = [...pr.ops, ...(pr.meta || [])].some((o) => o.state === 'accepted') ? 'partial' : 'rejected';
       }
       pr.decidedAt = Date.now();
       pr.note = note.trim().slice(0, 500) || undefined;
@@ -376,6 +416,7 @@ export abstract class BaseRepo implements Repo {
       const open = r.proposals.filter((x) => x.status === 'open');
       for (const pr of open) {
         pr.ops.forEach((o) => (o.state ||= 'rejected'));
+        (pr.meta || []).forEach((o) => (o.state ||= 'rejected'));
         settle(pr);
         pr.note = note.trim().slice(0, 500) || undefined;
       }
@@ -440,6 +481,37 @@ export abstract class BaseRepo implements Repo {
     });
   }
 
+  async decideMeta(id: string, token: string, no: number, index: number, decision: 'accept' | 'reject') {
+    await this.mutate(id, (r) => {
+      this.owner(r, token);
+      const pr = r.proposals.find((x) => x.no === no);
+      const op = pr?.meta?.[index];
+      if (!pr || !op) throw new RepoError('제안을 찾을 수 없어요', 'not_found');
+      if (pr.status !== 'open' || op.state) return; // 이미 결정됨 (다른 탭 등)
+      const text = metaText(op, r.plan.budgetItems);
+      if (decision === 'accept') {
+        applyMetaTo(r, op);
+        op.state = 'accepted';
+      } else op.state = 'rejected';
+      settle(pr);
+      this.log(r, decision === 'accept' ? 'accepted' : 'rejected', r.plan.ownerName, `${pr.authorName}의 제안: ${text} ${decision === 'accept' ? '반영' : '거절'}`, no);
+      this.touch(r);
+    });
+  }
+
+  async withdrawMeta(id: string, no: number, index: number, authorIds: string[]) {
+    await this.mutate(id, (r) => {
+      const pr = r.proposals.find((x) => x.no === no);
+      const op = pr?.meta?.[index];
+      if (!pr || !op || pr.status !== 'open' || op.state) throw new RepoError('철회할 수 없는 제안이에요', 'invalid');
+      if (!authorIds.includes(pr.authorId)) throw new RepoError('제안한 사람만 철회할 수 있어요', 'forbidden');
+      op.state = 'withdrawn';
+      settle(pr);
+      this.log(r, 'withdrawn', pr.authorName, `#${no} ${metaText(op, r.plan.budgetItems)} 철회`, no);
+      this.touch(r);
+    });
+  }
+
   async grant(id: string) {
     const t = uid(24);
     await this.mutate(id, (r) => {
@@ -466,6 +538,7 @@ export abstract class BaseRepo implements Repo {
       if (!pr || pr.status !== 'open') throw new RepoError('철회할 수 없는 제안이에요', 'invalid');
       if (!authorIds.includes(pr.authorId)) throw new RepoError('제안한 사람만 철회할 수 있어요', 'forbidden');
       pr.ops.forEach((o) => (o.state ||= 'withdrawn'));
+      (pr.meta || []).forEach((o) => (o.state ||= 'withdrawn'));
       settle(pr);
       this.log(r, 'withdrawn', pr.authorName, `#${no} '${pr.title}' 철회`, no);
       this.touch(r);

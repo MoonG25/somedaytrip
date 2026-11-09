@@ -49,8 +49,10 @@ test('예산(1인당·다 같이) · 소개 · 준비물 이동 · 공유', asyn
   const { page: g, ctx } = await newPerson(browser);
   await boardAsGuest(g, url);
   await expect(g.locator('.prep-board')).toHaveCount(0);
-  // 승객은 예산을 보기만
+  // 승객도 예산을 고칠 수 있지만, 바로 저장하지 않고 제안으로 모은다
   await expect(g.locator('#budget .bb-row')).toHaveCount(1);
-  await expect(g.locator('#budget input')).toHaveCount(0);
+  await g.locator('#budget .bb-row .bb-amt input').fill('1');
+  await expect(g.locator('#budget .bb-send')).toContainText('변경 1개');
+  await expect(g.locator('#budget .bb-status')).toHaveCount(0);
   await ctx.close();
 });

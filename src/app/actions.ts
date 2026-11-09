@@ -1,7 +1,7 @@
 'use server';
 // 서버 액션: 화면에서 부르는 모든 쓰기. 기장 확인과 비밀번호 검사는 여기(서버)에서만 한다.
 import { revalidatePath } from 'next/cache';
-import type { BudgetItem, Bundle, Item, Op, PlanInfo } from '@/lib/types';
+import type { BudgetItem, Bundle, Item, MetaOp, Op, PlanInfo } from '@/lib/types';
 import { cleanItem } from '@/lib/clean';
 import { repo, users, RepoError, isRepoError } from '@/server';
 import { authorIds, clearOwnerToken, currentUser, ownerToken, savedMine, setOwnerToken, setSavedMine, visitorId } from '@/server/auth';
@@ -11,6 +11,7 @@ import { after } from 'next/server';
 import { allow } from '@/server/limit';
 import { notifyDecided, notifyProposal } from '@/server/notify';
 import { describeOps } from '@/lib/proposals';
+import { describeMeta } from '@/lib/meta';
 import type { ChecklistOp } from '@/server/repo';
 
 export type Result<T = null> = { ok: true; data: T } | { ok: false; error: string; code?: string };
@@ -192,7 +193,7 @@ export async function applyDirect(id: string, ops: Op[]) {
   });
 }
 
-export async function propose(id: string, p: { authorName: string; title: string; message: string; baseVersion: number; ops: Op[] }) {
+export async function propose(id: string, p: { authorName: string; title: string; message: string; baseVersion: number; ops: Op[]; meta?: MetaOp[] }) {
   return run(async () => {
     // 로그인했으면 계정으로 (기기가 달라도 같은 사람), 아니면 이 브라우저로
     const u = await currentUser();
@@ -200,7 +201,7 @@ export async function propose(id: string, p: { authorName: string; title: string
     const pr = await repo().propose(id, { ...p, authorId: me, authorName: u ? u.nick : p.authorName });
     if (u) await users().link(u.id, id, 'member');
     touch(id);
-    const summary = describeOps(pr.ops, []);
+    const summary = [pr.ops.length ? describeOps(pr.ops, []) : '', pr.meta?.length ? describeMeta(pr.meta) : ''].filter(Boolean).join(', ');
     after(() => notifyProposal(id, pr.no, pr.authorName, summary).catch((e) => console.error('[notify]', e)));
     return { no: pr.no };
   });
@@ -210,8 +211,9 @@ export async function decide(id: string, no: number, decision: 'accept' | 'rejec
   return run(async () => {
     const pr = await repo().decide(id, await token(id), Number(no), decision === 'accept' ? 'accept' : 'reject', String(note ?? ''), !!skipConflicts);
     touch(id);
-    const acc = pr.ops.filter((o) => o.state === 'accepted' || o.state === 'superseded').length;
-    after(() => notifyDecided(id, [pr.authorId], acc, pr.ops.length - acc).catch((e) => console.error('[notify]', e)));
+    const all: { state?: string }[] = [...pr.ops, ...(pr.meta || [])];
+    const acc = all.filter((o) => o.state === 'accepted' || o.state === 'superseded').length;
+    after(() => notifyDecided(id, [pr.authorId], acc, all.length - acc).catch((e) => console.error('[notify]', e)));
     return { status: pr.status };
   });
 }
@@ -249,6 +251,28 @@ export async function decideOps(id: string, list: { no: number; index: number; d
     const authors = clean.filter((d) => d.decision !== 'supersede').map((d) => b?.proposals.find((x) => x.no === d.no)?.authorId).filter(Boolean) as string[];
     after(() => notifyDecided(id, authors, r.accepted, r.rejected).catch((e) => console.error('[notify]', e)));
     return r;
+  });
+}
+
+/** 예산·계획 정보·링크 제안 하나 반영·거절 (기장) */
+export async function decideMeta(id: string, no: number, index: number, decision: 'accept' | 'reject') {
+  return run(async () => {
+    await repo().decideMeta(id, await token(id), Number(no), Number(index), decision === 'accept' ? 'accept' : 'reject');
+    touch(id);
+    const pr = (await repo().get(id))?.proposals.find((x) => x.no === Number(no));
+    if (pr) after(() => notifyDecided(id, [pr.authorId], decision === 'accept' ? 1 : 0, decision === 'accept' ? 0 : 1).catch((e) => console.error('[notify]', e)));
+    return null;
+  });
+}
+
+/** 내가 낸 예산·정보·링크 제안 하나 철회 (승객) */
+export async function withdrawMeta(id: string, no: number, index: number) {
+  return run(async () => {
+    const ids = await authorIds();
+    if (!ids.length) throw new RepoError('제안한 사람만 철회할 수 있어요', 'forbidden');
+    await repo().withdrawMeta(id, Number(no), Number(index), ids);
+    touch(id);
+    return null;
   });
 }
 

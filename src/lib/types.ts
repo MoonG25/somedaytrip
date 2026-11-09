@@ -47,9 +47,15 @@ export type ItemField = Exclude<keyof Item, 'id'>;
 
 /** 예산 항목: 1인당 금액(person)인지, 다 같이 내는 전체 금액(group)인지 */
 export interface BudgetItem {
+  /** 줄 id (제안이 어느 줄을 고치는지 가리킨다. 예전 데이터엔 없어서 읽을 때 붙인다) */
+  id?: string;
   name: string;
   amount: number;
   per: 'person' | 'group';
+  /** 맡은 사람 (예약하고 적는 사람) */
+  who?: string;
+  /** 예약 끝 */
+  booked?: boolean;
 }
 
 /** 기장이 작성 화면에서 고치는 계획 정보 */
@@ -110,6 +116,18 @@ export type Op = (
   | { type: 'remove'; id: string; before: Item }
 ) & { state?: OpState };
 
+/** 계획 정보 중 승객이 고치자고 할 수 있는 칸 */
+export type InfoField = 'title' | 'target' | 'days' | 'travelers' | 'why';
+
+/** 일정 밖의 변경: 예산 · 계획 정보 · 링크 */
+export type MetaOp = (
+  | { type: 'budget-add'; item: BudgetItem }
+  | { type: 'budget-update'; id: string; before: Partial<BudgetItem>; after: Partial<BudgetItem> }
+  | { type: 'budget-remove'; id: string; before: BudgetItem }
+  | { type: 'info'; field: InfoField; before: string | number | null; after: string | number | null }
+  | { type: 'link-add'; link: { label: string; url: string } }
+) & { state?: OpState };
+
 export type ProposalStatus = 'open' | 'accepted' | 'partial' | 'rejected' | 'withdrawn';
 
 export interface Proposal {
@@ -121,6 +139,8 @@ export interface Proposal {
   message: string;
   baseVersion: number;
   ops: Op[];
+  /** 일정 밖의 변경 (예전 제안엔 없다) */
+  meta?: MetaOp[];
   status: ProposalStatus;
   createdAt: number;
   decidedAt?: number;

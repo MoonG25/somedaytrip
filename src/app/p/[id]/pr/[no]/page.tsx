@@ -5,6 +5,7 @@ import { repo } from '@/server';
 import { isOwner, visitorId } from '@/server/auth';
 import { findConflicts } from '@/lib/proposals';
 import OpCard from '@/components/collab/OpCard';
+import { metaText } from '@/lib/meta';
 import DecidePanel from '@/components/collab/DecidePanel';
 import Refresher from '@/components/collab/Refresher';
 import { ago } from '@/components/collab/util';
@@ -57,7 +58,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
             {pr.title} <em className="mono">#{pr.no}</em>
           </h1>
           <p className="muted">
-            <b>{pr.authorName}</b>님이 {ago(pr.createdAt)} 변경 {pr.ops.length}개를 제안했어요{pr.decidedAt ? ` · ${ago(pr.decidedAt)} 처리됨` : ''}
+            <b>{pr.authorName}</b>님이 {ago(pr.createdAt)} 변경 {pr.ops.length + (pr.meta?.length || 0)}개를 제안했어요{pr.decidedAt ? ` · ${ago(pr.decidedAt)} 처리됨` : ''}
           </p>
         </header>
         <div className="pr-layout">
@@ -77,6 +78,13 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               {pr.ops.map((op, i) => (
                 <OpCard key={i} op={op} plan={b.plan} items={b.items} conflict={conflicts.find((c) => c.op === i)} skipped={skipped.has(i)} />
               ))}
+              {(pr.meta || []).map((m, i) => (
+                <div key={`m${i}`} className={`opcard meta-card${m.state ? ` is-${m.state}` : ''}`}>
+                  <span className="pill">{m.type === 'info' ? '정보' : m.type === 'link-add' ? '링크' : '예산'}</span>
+                  <b>{metaText(m, b.plan.budgetItems)}</b>
+                  {m.state ? <small className="faint">{{ accepted: '반영됨', rejected: '거절됨', withdrawn: '철회됨', superseded: '정리됨' }[m.state]}</small> : null}
+                </div>
+              ))}
             </div>
             {pr.note ? (
               <blockquote className="pr-msg owner">
@@ -92,7 +100,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               owner={owner}
               mine={!!me && me === pr.authorId}
               open={open}
-              total={pr.ops.length}
+              total={pr.ops.length + (pr.meta || []).filter((m) => !m.state).length}
               conflicts={conflicts.length}
               ownerName={b.plan.ownerName}
               status={STATUS[pr.status].label}

@@ -1,6 +1,6 @@
 // 브라우저에서 온 값은 믿지 않는다. 서버가 저장하기 전에 모양과 길이를 맞춘다.
 import { defaultLabel, normalizeUrl } from './links';
-import type { GoMode, BudgetItem, Item, ItemTag, Kind, Op, Place, PlanInfo, Scope, Status, Visibility } from './types';
+import type { GoMode, BudgetItem, InfoField, Item, ItemTag, Kind, MetaOp, Op, Place, PlanInfo, Scope, Status, Visibility } from './types';
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v : v == null ? '' : String(v)).trim().slice(0, max);
 const num = (v: unknown, min: number, max: number, fallback: number) => {
@@ -78,6 +78,72 @@ export function cleanOps(ops: unknown): Op[] {
   });
 }
 
+export function cleanBudgetItem(b: unknown): BudgetItem {
+  const x = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
+  const out: BudgetItem = { name: str(x.name, 20), amount: num(x.amount, 0, 1e10, 0), per: x.per === 'group' ? 'group' : 'person' };
+  const id = str(x.id, 16).replace(/[^\w-]/g, '');
+  if (id) out.id = id;
+  if (str(x.who, 20)) out.who = str(x.who, 20);
+  if (x.booked) out.booked = true;
+  return out;
+}
+
+export const INFO_KEYS = ['title', 'target', 'days', 'travelers', 'why'] as const satisfies readonly InfoField[];
+
+/** 정보 칸 하나의 값 (cleanInfo와 같은 규칙) */
+export function cleanInfoValue(field: InfoField, v: unknown): string | number | null {
+  if (field === 'target') return isoDate(v);
+  if (field === 'days') return num(v, 1, 60, 3);
+  if (field === 'travelers') return num(v, 1, 50, 1);
+  if (field === 'title') return str(v, 60) || '이름 없는 여행';
+  return str(v, 200);
+}
+
+function cleanBudgetPatch(p: unknown): Partial<BudgetItem> {
+  if (!p || typeof p !== 'object') return {};
+  const o = p as Record<string, unknown>;
+  const full = cleanBudgetItem(o);
+  const out: Partial<BudgetItem> = {};
+  if ('name' in o) out.name = full.name;
+  if ('amount' in o) out.amount = full.amount;
+  if ('per' in o) out.per = full.per;
+  if ('who' in o) out.who = full.who ?? '';
+  if ('booked' in o) out.booked = !!full.booked;
+  return out;
+}
+
+/** 일정 밖 변경(예산·정보·링크) */
+export function cleanMeta(ops: unknown): MetaOp[] {
+  if (!Array.isArray(ops)) return [];
+  return ops.slice(0, 40).flatMap((o): MetaOp[] => {
+    if (!o || typeof o !== 'object') return [];
+    const op = o as Record<string, unknown>;
+    const id = typeof op.id === 'string' ? op.id.slice(0, 16) : '';
+    if (op.type === 'budget-add') {
+      const item = cleanBudgetItem(op.item);
+      return item.name ? [{ type: 'budget-add', item }] : [];
+    }
+    if (op.type === 'budget-update' && id) {
+      const after = cleanBudgetPatch(op.after);
+      if ('name' in after && !after.name) return [];
+      return Object.keys(after).length ? [{ type: 'budget-update', id, before: cleanBudgetPatch(op.before), after }] : [];
+    }
+    if (op.type === 'budget-remove' && id) return [{ type: 'budget-remove', id, before: { ...cleanBudgetItem(op.before), id } }];
+    if (op.type === 'info' && INFO_KEYS.includes(op.field as InfoField)) {
+      const field = op.field as InfoField;
+      const after = cleanInfoValue(field, op.after);
+      const before = op.before == null && field === 'target' ? null : cleanInfoValue(field, op.before);
+      return before === after ? [] : [{ type: 'info', field, before, after }];
+    }
+    if (op.type === 'link-add' && op.link && typeof op.link === 'object') {
+      const x = op.link as Record<string, unknown>;
+      const url = normalizeUrl(String(x.url ?? ''));
+      return url ? [{ type: 'link-add', link: { url, label: str(x.label, 40) || defaultLabel(url) } }] : [];
+    }
+    return [];
+  });
+}
+
 export function cleanInfo(i: unknown): PlanInfo {
   const o = (i && typeof i === 'object' ? i : {}) as Record<string, unknown>;
   const cover = (o.cover && typeof o.cover === 'object' ? o.cover : {}) as Record<string, unknown>;
@@ -85,11 +151,16 @@ export function cleanInfo(i: unknown): PlanInfo {
   // 예산: 입력한 항목(budgetItems)이 원본. 예전 데이터처럼 budget만 있으면 1인당 항목으로 본다
   let budgetItems: BudgetItem[] = [];
   if (Array.isArray(o.budgetItems)) {
+    const ids = new Set<string>();
     budgetItems = o.budgetItems
       .slice(0, 20)
-      .map((b): BudgetItem => {
-        const x = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
-        return { name: str(x.name, 20), amount: num(x.amount, 0, 1e10, 0), per: x.per === 'group' ? 'group' : 'person' };
+      .map((b, i): BudgetItem => {
+        const x = cleanBudgetItem(b);
+        // id가 없거나 겹치면 새로 (예전 줄은 자리 번호, 읽을 때 붙이는 것과 같게)
+        let id = x.id || `b${i}`;
+        while (ids.has(id)) id = `b${Math.random().toString(36).slice(2, 8)}`;
+        ids.add(id);
+        return { ...x, id };
       })
       .filter((b) => b.name);
   } else if (o.budget && typeof o.budget === 'object') {
