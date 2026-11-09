@@ -11,6 +11,8 @@ import { seoulMonth } from '@/blog/util.js';
 import LegacyBlock from '@/components/LegacyBlock';
 import PlanShell from '@/components/collab/PlanShell';
 import BudgetBoard from '@/components/collab/BudgetBoard';
+import PhotoAlbum from '@/components/collab/PhotoAlbum';
+import { photoDb, toPhoto } from '@/server/photos';
 import { ago } from '@/components/collab/util';
 import { opCounts } from '@/lib/proposals';
 import { pendingMeta, isBudgetOp } from '@/lib/meta';
@@ -69,6 +71,10 @@ export default async function PlanPage({ params }: Props) {
   const nowMonth = seoulMonth();
   const open = b.proposals.filter((x) => x.status === 'open');
   const done = b.proposals.filter((x) => x.status !== 'open');
+  // 사진첩: 출발일(서울 기준)이 되면 열린다. 다녀온 여행이나 이미 사진이 있으면 늘
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(Date.now());
+  const shots = (await photoDb().list(id)).map((r) => toPhoto(r, me));
+  const albumOpen = shots.length > 0 || b.plan.status === 'done' || (!!b.plan.target && b.plan.target <= today);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -95,6 +101,7 @@ export default async function PlanPage({ params }: Props) {
       <PlanShell plan={b.plan} items={b.items} owner={owner} open={open.length} proposals={b.proposals.length} pending={pending} mine={mine} account={user ? { nick: user.nick, owns: byAccount, saved } : null}>
         <LegacyBlock html={renderPlanStory(p, { nowMonth })} plan={p} owner={owner} />
       </PlanShell>
+      {albumOpen ? <PhotoAlbum plan={b.plan} owner={owner} initial={shots} /> : null}
       <section className="container plan-prep">
         <LegacyBlock html={renderPrep(p, { owner })} plan={p} owner={owner} />
         <BudgetBoard plan={b.plan} owner={owner} pending={pendingMeta(pending).filter((x) => isBudgetOp(x.op) || (x.op.type === 'info' && x.op.field === 'travelers'))} mine={mine} />

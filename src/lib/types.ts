@@ -167,3 +167,29 @@ export interface Bundle {
   proposals: Proposal[];
   history: HistoryEntry[];
 }
+
+/** 여행 사진첩의 사진 한 장 (화면에 넘기는 모양) */
+export interface Photo {
+  id: string;
+  /** 큰 사진 주소 */
+  src: string;
+  /** 작은 사진 주소 */
+  thumb: string;
+  w: number;
+  h: number;
+  /** 찍은 시각 (사진 정보). 없으면 올린 시각으로 줄 세운다 */
+  takenAt: number | null;
+  lat: number | null;
+  lng: number | null;
+  /** 가까운 일정 장소 이름 */
+  place: string;
+  caption: string;
+  /** 홀로그램 효과 (0 없음, 1 무지개 · 2 반짝이 · 3 프리즘) */
+  holo: number;
+  authorName: string;
+  /** 올린 사람 표시 (쿠키 값이 아니라 같은 사람인지만 알 수 있게 바꾼 값) */
+  author: string;
+  /** 지금 보는 사람이 올린 사진 (지울 수 있다) */
+  mine?: boolean;
+  createdAt: number;
+}

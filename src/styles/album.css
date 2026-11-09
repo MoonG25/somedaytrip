@@ -1,0 +1,446 @@
+/* ==========================================================================
+   여행 사진첩
+   - 갤러리: 밤하늘 같은 무대 위에 폴라로이드 사진이 시간 순서로 떠 있다 (WebGL, album-gl.ts)
+   - 모아 보기: 날짜별 격자
+   - 홀로그램 사진(holo-1 무지개 · holo-2 반짝이 · holo-3 프리즘): 빛이 기울기를 따라 흐른다
+   ========================================================================== */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.no-scroll,
+.no-scroll body {
+  overflow: hidden;
+}
+
+.album {
+  padding-block: clamp(40px, 6vw, 72px);
+}
+.album-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.album-up {
+  cursor: pointer;
+}
+.album-up.is-busy {
+  opacity: 0.75;
+  cursor: progress;
+}
+
+/* ---------- 갤러리 무대 ---------- */
+.album-stage {
+  position: relative;
+  height: clamp(380px, 62vh, 620px);
+  margin-top: 18px;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(120% 80% at 20% 0%, rgb(120 90 255 / 0.35), transparent 60%),
+    radial-gradient(90% 70% at 90% 100%, rgb(255 120 160 / 0.28), transparent 60%),
+    linear-gradient(180deg, #121527, #1c1f3a 60%, #24203d);
+  box-shadow: 0 30px 60px -36px rgb(20 20 50 / 0.6);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.album-gl {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.album-gl:active {
+  cursor: grabbing;
+}
+.album-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  z-index: 1;
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 0.6) !important;
+  pointer-events: none;
+}
+
+/* ---------- 비어 있을 때 ---------- */
+.album-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 40px 20px;
+  border: 1px dashed var(--line);
+  border-radius: 28px;
+  text-align: center;
+}
+.album-empty p {
+  margin: 0;
+}
+.album-empty-cards {
+  position: relative;
+  width: 150px;
+  height: 110px;
+  margin-bottom: 8px;
+}
+.album-empty-cards i {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 74px;
+  height: 92px;
+  margin-left: -37px;
+  border-radius: 6px;
+  background: #fbfaf6;
+  box-shadow: 0 0 0 1px var(--line), 0 10px 20px -12px rgb(20 30 50 / 0.35);
+  overflow: hidden;
+}
+.album-empty-cards i::before {
+  content: '';
+  position: absolute;
+  inset: 6px 6px 20px;
+  border-radius: 2px;
+  background: linear-gradient(160deg, #cfe3f1, #f3d9c9);
+}
+.album-empty-cards i:nth-child(1) {
+  transform: translateX(-34px) rotate(-10deg);
+}
+.album-empty-cards i:nth-child(2) {
+  transform: translateX(34px) rotate(9deg);
+}
+
+/* ---------- 모아 보기 ---------- */
+.album-grid {
+  display: grid;
+  gap: 26px;
+  margin-top: 18px;
+}
+.ag-day h3 {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+.ag-day ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 560px) {
+  .ag-day ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+.ag-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 7px 7px 22px;
+  border-radius: 6px;
+  background: #fbfaf6;
+  box-shadow: 0 0 0 1px var(--line), 0 12px 24px -16px rgb(20 30 50 / 0.4);
+  overflow: hidden;
+  cursor: zoom-in;
+  transition: transform 0.25s var(--ease-out);
+}
+.ag-day li:nth-child(odd) .ag-card {
+  transform: rotate(-1.2deg);
+}
+.ag-day li:nth-child(even) .ag-card {
+  transform: rotate(1deg);
+}
+.ag-card:hover,
+.ag-card:focus-visible {
+  transform: rotate(0) translateY(-3px) scale(1.02);
+}
+.ag-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+/* 홀로그램 사진은 테두리까지 은박 + 모서리 별 */
+.ag-card.holo-1,
+.lb-card.holo-1 {
+  background: linear-gradient(125deg, #ffd1e8, #fff3b0, #c8ffe4, #c7e9ff, #e4d1ff, #ffd1e8);
+  background-size: 300% 300%;
+  animation: foil 6s ease-in-out infinite alternate;
+}
+.ag-card.holo-2,
+.lb-card.holo-2 {
+  background: radial-gradient(circle at 30% 20%, #fff 0 1px, transparent 2px) 0 0 / 13px 13px, linear-gradient(160deg, #fdf6ff, #eef8ff);
+}
+.ag-card.holo-3,
+.lb-card.holo-3 {
+  background: linear-gradient(100deg, #f4f4f8, #fde6ff 40%, #e0fbff 60%, #f4f4f8);
+}
+.ag-card[class*='holo-']:not(.holo-0)::after {
+  content: '✦';
+  position: absolute;
+  right: 8px;
+  bottom: 3px;
+  font-size: 12px;
+  background: linear-gradient(90deg, #ff5f6d, #f9c74f, #43e5a0, #4fd1ff, #9b7bff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@keyframes foil {
+  to {
+    background-position: 100% 100%;
+  }
+}
+
+/* ---------- 홀로그램 ---------- */
+.holo-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: 0.6;
+  --mx: 0.5;
+  --my: 0.5;
+}
+.holo-1 .holo-layer {
+  background:
+    repeating-linear-gradient(115deg, #ff5f6d 0%, #ffc371 6%, #f9f871 12%, #6bf7a8 18%, #4fd1ff 24%, #9b7bff 30%, #ff5f6d 36%),
+    repeating-linear-gradient(25deg, rgb(255 255 255 / 0.25) 0 2px, transparent 2px 7px);
+  background-size: 300% 300%, 100% 100%;
+  background-position: calc(var(--mx) * 100%) calc(var(--my) * 100%), 0 0;
+  filter: saturate(1.2) brightness(0.75) contrast(1.3);
+  animation: holo-drift 7s ease-in-out infinite alternate;
+}
+.holo-2 .holo-layer {
+  background:
+    radial-gradient(circle at 20% 30%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 70% 60%, #fff 0 1.2px, transparent 2.5px),
+    radial-gradient(circle at 40% 80%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 85% 20%, #fff 0 1.4px, transparent 3px),
+    linear-gradient(135deg, rgb(255 180 230 / 0.6), rgb(150 220 255 / 0.6), rgb(255 240 170 / 0.6));
+  background-size: 37px 41px, 53px 47px, 61px 59px, 71px 67px, 200% 200%;
+  background-position: 0 0, 0 0, 0 0, 0 0, calc(var(--mx) * 100%) calc(var(--my) * 100%);
+  opacity: 0.55;
+  animation: holo-twinkle 2.4s steps(6) infinite;
+}
+.holo-3 .holo-layer {
+  background: linear-gradient(105deg, transparent 38%, rgb(255 0 140 / 0.55) 44%, rgb(0 230 255 / 0.55) 50%, rgb(255 240 0 / 0.55) 56%, transparent 62%);
+  background-size: 260% 100%;
+  background-position: calc(var(--mx) * 100%) 0;
+  mix-blend-mode: screen;
+  opacity: 0.7;
+  animation: holo-sweep 3.8s ease-in-out infinite;
+}
+@keyframes holo-drift {
+  to {
+    background-position: 100% 60%, 0 0;
+  }
+}
+@keyframes holo-twinkle {
+  50% {
+    opacity: 0.25;
+    background-position: 3px 2px, -4px 3px, 2px -3px, -3px -2px, 50% 50%;
+  }
+}
+@keyframes holo-sweep {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -20% 0;
+  }
+}
+/* 크게 보기에선 손을 따라 움직인다 (자동 흐름은 끈다) */
+.lb-card .holo-layer {
+  animation: none;
+}
+.lb-card.holo-2 .holo-layer {
+  animation: holo-twinkle 2.4s steps(6) infinite;
+}
+.lb-card.holo-3 .holo-layer {
+  background-position: calc(var(--mx) * 160% - 30%) 0;
+}
+
+/* ---------- 크게 보기 ---------- */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgb(10 12 24 / 0.86);
+  backdrop-filter: blur(6px);
+  animation: lb-in 0.25s ease;
+}
+@keyframes lb-in {
+  from {
+    opacity: 0;
+  }
+}
+.lb-fig {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(920px, 100%);
+  max-height: 100%;
+  margin: 0;
+  perspective: 1200px;
+}
+.lb-card {
+  position: relative;
+  padding: 12px 12px 40px;
+  border-radius: 8px;
+  background: #fbfaf6;
+  box-shadow: 0 40px 80px -30px rgb(0 0 0 / 0.7);
+  overflow: hidden;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.2s ease-out;
+  touch-action: pan-y;
+  --mx: 0.5;
+  --my: 0.5;
+}
+.lb-card .holo-layer {
+  inset: 0;
+}
+.lb-card img {
+  display: block;
+  max-width: min(860px, calc(100vw - 56px));
+  max-height: calc(100dvh - 260px);
+  width: auto;
+  height: auto;
+  border-radius: 3px;
+}
+.holo-tag {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 2;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  background: linear-gradient(90deg, #ff5f6d, #f9c74f, #43e5a0, #4fd1ff, #9b7bff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lb-info {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: min(560px, 100%);
+  color: #fff;
+  text-align: center;
+}
+.lb-info p {
+  margin: 0;
+}
+.lb-when {
+  font-weight: 700;
+}
+.lb-where {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.lb-where a,
+.lb-by .link-u {
+  color: #cfe0ff;
+}
+.lb-info .faint {
+  color: rgb(255 255 255 / 0.6) !important;
+}
+.lb-cap {
+  width: 100%;
+  height: 38px;
+  margin-top: 4px;
+  background: rgb(255 255 255 / 0.1) !important;
+  color: #fff !important;
+  text-align: center;
+}
+.lb-cap::placeholder {
+  color: rgb(255 255 255 / 0.5);
+}
+.lb-by {
+  font-size: 12.5px;
+}
+.lb-del {
+  margin-left: 10px;
+}
+.lb-close,
+.lb-nav {
+  position: fixed;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+  font-size: 22px;
+  cursor: pointer;
+}
+.lb-close {
+  top: max(14px, env(safe-area-inset-top));
+  right: 14px;
+  font-size: 16px;
+}
+.lb-nav {
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 30px;
+}
+.lb-nav.prev {
+  left: 12px;
+}
+.lb-nav.next {
+  right: 12px;
+}
+.lb-close:hover,
+.lb-nav:hover {
+  background: rgb(255 255 255 / 0.22);
+}
+@media (max-width: 560px) {
+  .lb-nav {
+    top: auto;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    transform: none;
+  }
+  .lb-card {
+    padding: 8px 8px 30px;
+  }
+  .lb-card img {
+    max-width: calc(100vw - 48px);
+    max-height: calc(100dvh - 300px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holo-layer {
+    animation: none !important;
+  }
+  .lb-card {
+    transition: none;
+  }
+}

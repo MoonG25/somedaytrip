@@ -12,6 +12,7 @@ import '@/styles/area-ticket.css';
 // 흰 바탕 · 입력 컴포넌트 테마 (맨 뒤에서 덮는다)
 import '@/styles/theme.css';
 import '@/styles/composer-window.css';
+import '@/styles/album.css';
 import Chrome from '@/components/Chrome';
 import { PLANE } from '@/blog/plans-lib.js';
 import { SITE } from '@/lib/site';
