@@ -134,7 +134,7 @@ export function GhostRow({ g, owner, mine, ctl, onFocus }: { g: PendingGroup; ow
   const it = g.primary.op.item;
   return (
     <li className="tl-row is-ghost" data-sugg={g.key} onClick={onFocus} aria-label={`제안: ${it.title}, ${whoOf(g)}`}>
-      <span className="tl-time mono">{it.time}</span>
+      <span className="tl-time mono">{timeText(it)}</span>
       <span className="tl-dot mono" aria-hidden="true">
         ＋
       </span>

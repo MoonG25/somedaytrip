@@ -540,6 +540,8 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
   const onGripDown = (e: React.PointerEvent<HTMLElement>, id: string) => {
     if (e.button !== 0 || busy) return;
     const el = e.currentTarget.closest('li') as HTMLElement;
+    // 손가락: 줄을 펼쳤을 때만 끌어 옮긴다 (점이 늘어선 자리를 쓸어내리다 순서가 바뀌지 않게)
+    if (e.pointerType === 'touch' && !el.classList.contains('on')) return;
     const all = [...(el.parentElement?.querySelectorAll<HTMLElement>(':scope > li[data-item]:not(.is-remove)') ?? [])];
     if (all.length < 2) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -742,10 +744,14 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                             key={it.id}
                             data-item={it.id}
                             className={`tl-row k-${it.kind}${no ? '' : ' no-place'}${r.mark ? ` is-${r.mark}` : ''}${on ? ' on' : ''}${far ? ' is-far' : ''}`}
-                            onClick={() => toggleRow(it.id)}
+                            onClick={() => {
+                              // 메모·가게 이름을 복사하려고 글자를 긁은 것이면 접지 않는다
+                              if (window.getSelection()?.toString()) return;
+                              toggleRow(it.id);
+                            }}
                           >
                             <span className="tl-time mono">
-                              {it.time}
+                              {it.time || (it.end ? `~${it.end}` : '')}
                               {it.time && it.end ? <small>–{it.end}</small> : null}
                             </span>
                             {fixed || r.mark === 'remove' ? (
@@ -756,7 +762,6 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                                 className="tl-dot tl-grip mono"
                                 aria-label={`${it.title} 순서 옮기기 (끌거나 ↑↓ 키)`}
                                 title="끌어서 순서 바꾸기"
-                                onClick={(e) => e.stopPropagation()}
                                 onPointerDown={(e) => onGripDown(e, it.id)}
                                 onPointerMove={onGripMove}
                                 onPointerUp={(e) => onGripUp(e)}
@@ -773,7 +778,9 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                             )}
                             <div className="tl-main">
                               <div className="tl-title">
-                                <strong>{it.title}</strong>
+                                <button type="button" className="tl-open" aria-expanded={on}>
+                                  <strong>{it.title}</strong>
+                                </button>
                                 {tag ? (
                                   <span className={`tl-tag t-${it.tag}`}>
                                     <span aria-hidden="true">{tag.icon}</span> {tag.label}
@@ -788,13 +795,13 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                               </div>
                               {!on && sub ? <p className="tl-sub">{sub}</p> : null}
                               {on ? (
-                                <div className="tl-more">
+                                <div className="tl-more" onClick={(e) => e.stopPropagation()}>
                                   {(it.place && it.place.name !== it.title) || it.cost ? (
                                     <p className="tl-meta">{[it.place && it.place.name !== it.title ? `📍 ${it.place.name}` : '', money(it)].filter(Boolean).join(' · ')}</p>
                                   ) : null}
                                   {it.memo ? <p className="tl-memo">{it.memo}</p> : null}
                                   {canGo ? (
-                                    <div className="tl-goset" role="radiogroup" aria-label={`${it.title}까지 가는 방법`} onClick={(e) => e.stopPropagation()}>
+                                    <div className="tl-goset" role="radiogroup" aria-label={`${it.title}까지 가는 방법`}>
                                       <span className="faint">여기까지</span>
                                       {(Object.keys(GO) as Exclude<GoMode, ''>[]).map((k) => (
                                         <button key={k} type="button" role="radio" aria-checked={it.go === k} onClick={() => pickGo(it, k)}>

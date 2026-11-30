@@ -475,7 +475,7 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
     if (!open) return;
     const box = formEl.current?.querySelector<HTMLElement>('.day-chips');
     const on = box?.querySelector<HTMLElement>('[aria-checked=true]');
-    if (box && on) box.scrollLeft = Math.max(0, on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2);
+    if (box && on) box.scrollLeft += on.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - on.offsetWidth) / 2;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, d?.id, round]);
   // 메모 칸은 내용에 맞춰 늘어난다
@@ -502,8 +502,8 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
       titleEl.current?.focus();
       return null;
     }
-    // 이름 끝에 "(예약완료)"라고 적었으면 상태로 옮긴다 (상태를 따로 고르지 않았을 때만)
-    const named = !d.tag ? trailTag(d.title.trim()) : { title: d.title.trim() };
+    // 새 일정의 이름 끝에 "(예약완료)"라고 적었으면 상태로 옮긴다 (상태를 따로 고르지 않았을 때만. 고치는 일정의 이름은 건드리지 않는다)
+    const named = !item && !d.tag ? trailTag(d.title.trim()) : { title: d.title.trim() };
     // 새 일정은 저장하는 순간 새 id를 받는다 (직전에 고친 일정의 id가 남아 있으면 안 된다)
     const out: Item = { ...d, id: item ? item.id : newId(), title: named.title, ...(named.tag ? { tag: named.tag } : {}), en: d.en.trim(), memo: d.memo.trim() };
     if (item) {

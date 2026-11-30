@@ -241,3 +241,15 @@
   gap: 16px;
   padding: 6px 0 4px;
 }
+
+/* 창을 아래로 넘겨도 닫기 단추가 따라온다 (취소 버튼을 뺐으니 닫는 길이 늘 보이게) */
+.sdt-modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding-bottom: 10px;
+  background: var(--paper);
+}
+.sdt-modal-body {
+  padding-top: 8px;
+}

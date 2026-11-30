@@ -53,9 +53,12 @@
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.tl-row:hover {
-  --tl-bg: color-mix(in oklab, var(--ink) 3%, var(--paper));
-  background: var(--tl-bg);
+/* 마우스가 있을 때만 (터치 화면에서는 누른 줄에 회색이 남는다) */
+@media (hover: hover) {
+  .tl-row:hover {
+    --tl-bg: color-mix(in oklab, var(--ink) 3%, var(--paper));
+    background: var(--tl-bg);
+  }
 }
 .tl-row.on {
   background: color-mix(in oklab, var(--dc, var(--accent)) 6%, var(--paper));
@@ -93,9 +96,12 @@
 }
 button.tl-dot {
   cursor: grab;
-  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+/* 손가락으로는 펼친 줄의 점만 끌어 옮긴다. 접힌 줄의 점 위로는 그냥 스크롤된다 */
+.tl-row.on button.tl-dot {
+  touch-action: none;
 }
 /* 손가락으로 잡기 쉽게: 보이는 점은 작게, 잡히는 자리는 넓게 */
 button.tl-dot::before {
@@ -130,6 +136,24 @@ button.tl-dot:focus-visible {
   align-items: baseline;
   gap: 2px 8px;
   line-height: 1.4;
+}
+/* 이름: 누르면(키보드로는 Enter) 줄이 펼쳐진다 */
+.tl-open {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.tl-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 .tl-title strong {
   font-size: 15.5px;
@@ -257,6 +281,14 @@ button.tl-dot:focus-visible {
 }
 .tl-acts .link-u {
   font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* 마우스를 올렸을 때는 고치기·지우기만 (이름을 덜 가리게). 지도·순서는 펼친 줄에서 */
+.tl-row:not(.on) .tl-acts :is(.tl-gmap, .tl-up, .tl-down) {
+  display: none;
 }
 /* 펼친 줄 · 제안 · 바구니에 담은 줄: 버튼이 늘 보이고 아래 한 줄로 */
 .tl-row.on .tl-acts,
@@ -287,8 +319,8 @@ button.tl-dot:focus-visible {
 .tl-row.on .tl-del {
   margin-left: auto;
 }
-/* 터치 화면: 펼치기 전에는 버튼을 두지 않는다 (보이지 않는 버튼이 눌리지 않게) */
-@media (hover: none) {
+/* 터치 화면(터치가 되는 노트북 포함): 펼치기 전에는 버튼을 두지 않는다 (보이지 않는 버튼이 눌리지 않게) */
+@media (hover: none), (any-pointer: coarse) {
   .tl-row:not(.on):not(.is-ghost):not(.is-add):not(.is-update):not(.is-remove) .tl-acts {
     display: none;
   }
@@ -317,9 +349,19 @@ button.tl-dot:focus-visible {
 .tl-below:focus-visible {
   opacity: 1;
 }
-@media (hover: none) {
+/* 터치 화면: 펼친 줄에서만, 손가락으로 누를 만한 크기로 */
+@media (hover: none), (any-pointer: coarse) {
   .tl-below {
     display: none;
+  }
+  .tl-row.on .tl-below {
+    display: grid;
+    left: calc(var(--tl-rail) - 13px);
+    bottom: -13px;
+    width: 26px;
+    height: 26px;
+    font-size: 15px;
+    opacity: 1;
   }
 }
 
@@ -398,6 +440,10 @@ button.tl-dot:focus-visible {
   flex: none;
   white-space: nowrap;
 }
+/* 제안 줄에는 세로선을 긋지 않는다 (마지막 점 아래로 선이 남지 않게) */
+.tl > li.tl-suggs::before {
+  display: none;
+}
 .tl-suggs {
   margin: 0 0 6px;
   padding: 0 0 0 var(--tl-text);
@@ -418,9 +464,11 @@ button.tl-dot:focus-visible {
   font-weight: 600;
   text-align: left;
 }
-.itin .itin-add:hover {
-  background: color-mix(in oklab, var(--ink) 3%, transparent);
-  color: var(--ink);
+@media (hover: hover) {
+  .itin .itin-add:hover {
+    background: color-mix(in oklab, var(--ink) 3%, transparent);
+    color: var(--ink);
+  }
 }
 .itin-add .tl-dot {
   border-style: dashed;
@@ -429,7 +477,8 @@ button.tl-dot:focus-visible {
   font-size: 14px;
   font-weight: 500;
 }
-.itin-day.cand .itin-add {
+/* 날짜 미정이 비어 있을 때의 한 줄 버튼만 왼쪽 끝에 (목록 아래의 추가 버튼은 세로선에 맞춘다) */
+.itin-day.cand > .itin-add {
   padding-left: 0;
 }
 

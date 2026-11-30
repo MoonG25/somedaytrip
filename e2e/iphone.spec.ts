@@ -10,10 +10,17 @@ test('줄을 눌러야 버튼이 나오고, 고른 장소가 있어도 일정 �
   await addItem(page, { title: '센소지', place: '센소지' });
 
   const row = page.locator('.tl-row').first();
-  // 펼치기 전에는 버튼이 없다
+  // 펼치기 전에는 버튼이 없다. 점을 눌러도 펼쳐진다
   await expect(row.locator('.tl-acts')).toBeHidden();
+  await row.locator('.tl-dot').tap();
+  await expect(row.locator('.tl-acts')).toBeVisible();
+  await row.locator('.tl-dot').tap();
+  await expect(row.locator('.tl-acts')).toBeHidden();
+  // 접힌 줄의 점은 끌어 옮기는 손잡이가 아니다 (그 위로 쓸어내리면 화면이 넘어간다)
+  expect(await row.locator('.tl-dot').evaluate((e) => getComputedStyle(e).touchAction)).not.toBe('none');
   await row.locator('.tl-title').tap();
   await expect(row.locator('.tl-acts')).toBeVisible();
+  expect(await row.locator('.tl-dot').evaluate((e) => getComputedStyle(e).touchAction)).toBe('none');
   // 화면 전체가 옆으로 밀리지 않는다
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
@@ -31,6 +38,20 @@ test('줄을 눌러야 버튼이 나오고, 고른 장소가 있어도 일정 �
   const box = await page.locator(`${M} .place-chosen`).evaluate((e) => e.getBoundingClientRect().right);
   const edge = await form.evaluate((f) => f.getBoundingClientRect().right);
   expect(box).toBeLessThanOrEqual(edge + 0.5);
+});
+
+test('펼친 줄 아래의 +로 그 자리에 일정을 끼운다', async ({ page }) => {
+  await createPlan(page, { place: '도쿄' });
+  await addItem(page, { title: '가' });
+  await addItem(page, { title: '나' });
+  const row = page.locator('.tl-row').filter({ hasText: '가' });
+  await expect(row.locator('.tl-below')).toBeHidden();
+  await row.locator('.tl-title').tap();
+  await row.locator('.tl-below').tap();
+  await page.locator(`${M} .item-form input.inp`).first().fill('끼움');
+  await page.locator(`${M} button[type=submit]`).tap();
+  await expect(page.locator(`${M} .item-form`)).toHaveCount(0);
+  await expect(page.locator('.tl-row .tl-title strong')).toHaveText(['가', '끼움', '나']);
 });
 
 test('여기까지 가는 방법: 펼친 줄에서 고르면 일정 사이에 보이고, 다시 누르면 지워진다', async ({ page }) => {

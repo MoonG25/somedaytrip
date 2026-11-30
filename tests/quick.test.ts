@@ -37,11 +37,49 @@ describe('leadTime', () => {
   });
 });
 
+/** 한 글자씩 칠 때 일정 창이 하는 일: 시각이 떼어지면 남은 이름에 이어서 친다 */
+function typeIt(text: string) {
+  let title = '';
+  let time = '';
+  for (const ch of text) {
+    const v = title + ch;
+    const lead = leadTime(v);
+    if (lead) {
+      title = lead.title;
+      time = lead.time;
+    } else title = v;
+  }
+  return { title, time };
+}
+
+describe('한 글자씩 칠 때', () => {
+  it("'반'이 30분인지 이름인지 정해질 때까지 기다린다", () => {
+    expect(typeIt('저녁 7시 반 하이볼바')).toEqual({ title: '하이볼바', time: '19:30' });
+    expect(typeIt('오후 5시 반포대교 산책')).toEqual({ title: '반포대교 산책', time: '17:00' });
+    expect(typeIt('오후 5시 30분 규탄노레몬')).toEqual({ title: '규탄노레몬', time: '17:30' });
+    expect(typeIt('오후 6시 반쯤 도착')).toEqual({ title: '도착', time: '18:30' });
+    expect(typeIt('오전 11시 타키시타')).toEqual({ title: '타키시타', time: '11:00' });
+  });
+  it('끝 시각을 한글로 이어 적으면 건드리지 않는다 (이름에 찌꺼기를 남기지 않는다)', () => {
+    expect(typeIt('오후 5시 ~ 7시 산책')).toEqual({ title: '오후 5시 ~ 7시 산책', time: '' });
+    expect(typeIt('15시 - 체크인')).toEqual({ title: '15시 - 체크인', time: '' });
+  });
+  it('밤 1시는 새벽, 낮 11시는 오전', () => {
+    expect(leadTime('밤 1시 돈키호테')).toEqual({ title: '돈키호테', time: '01:00' });
+    expect(leadTime('밤 10시 야경')).toEqual({ title: '야경', time: '22:00' });
+    expect(leadTime('낮 11시 브런치')).toEqual({ title: '브런치', time: '11:00' });
+    expect(leadTime('낮 2시 카페')).toEqual({ title: '카페', time: '14:00' });
+  });
+});
+
 describe('trailTag', () => {
   it('이름 끝의 예약완료를 뗀다', () => {
     expect(trailTag('규탄노레몬 총본점 (예약완료)')).toEqual({ title: '규탄노레몬 총본점', tag: 'booked' });
     expect(trailTag('택시 예약 완료')).toEqual({ title: '택시', tag: 'booked' });
     expect(trailTag('센소지 구경')).toEqual({ title: '센소지 구경' });
+    // 낱말의 뒷부분이면 떼지 않는다 (뜻이 반대가 된다)
+    expect(trailTag('투어 미예약함')).toEqual({ title: '투어 미예약함' });
+    expect(trailTag('수영장 사전예약함')).toEqual({ title: '수영장 사전예약함' });
     // 이름이 그것뿐이면 그대로 둔다
     expect(trailTag('예약완료')).toEqual({ title: '예약완료' });
   });
