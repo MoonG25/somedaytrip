@@ -193,11 +193,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         </footer>
 
+        {/* 자체 커서: 비행기(코끝이 누르는 점) · 누를 수 있는 곳의 고리와 이름표 · 지나간 자리의 비행운 */}
         <div className="cursor" aria-hidden="true">
+          <div className="cursor-trail" />
           <div className="cursor-ring">
             <span className="cursor-label" />
           </div>
-          <div className="cursor-dot" />
+          <div className="cursor-plane">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 1c.9 0 1.6 1.6 1.6 3.6v4.6l8.9 5.2v2.2l-8.9-2.7V19l3 2.2v1.6L12 21.6l-4.6 1.2v-1.6l3-2.2v-5.1l-8.9 2.7v-2.2l8.9-5.2V4.6C10.4 2.6 11.1 1 12 1Z" />
+            </svg>
+          </div>
         </div>
         <div className="toasts" role="status" aria-live="polite" />
         <div className="grain" aria-hidden="true" />

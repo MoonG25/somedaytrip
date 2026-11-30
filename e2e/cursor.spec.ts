@@ -24,7 +24,7 @@ async function audit(page: Page) {
     const modal = document.querySelector('dialog[open]');
     // cursor.js가 자체 커서를 숨기는 곳
     const HIDE = 'input, textarea, .leaflet-container, canvas.drawable, [data-cursor-hide]';
-    const CURSOR_Z = Number(getComputedStyle(cur.querySelector('.cursor-dot')!).zIndex) || 9500;
+    const CURSOR_Z = Number(getComputedStyle(cur.querySelector('.cursor-plane')!).zIndex) || 9500;
     const above = (el: Element) => {
       for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
         const s = getComputedStyle(p);
@@ -222,4 +222,36 @@ test('실제로 마우스를 움직여 본다: 창을 닫은 뒤에도 커서가
   const after = await state();
   expect(after.shown).toBe(true);
   expect(after.hidden).toBe(under);
+});
+
+test('비행기 커서: 코끝이 마우스 위치이고, 가는 쪽으로 기수를 돌리며 비행운을 남긴다', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('main').waitFor();
+  const plane = page.locator('.cursor-plane');
+  const read = () =>
+    plane.evaluate((p) => {
+      const m = (p as HTMLElement).style.transform.match(/translate3d\(([-\d.]+)px, ([-\d.]+)px, 0(?:px)?\) rotate\(([-\d.]+)deg\)/)!;
+      return { x: +m[1], y: +m[2], deg: (((+m[3] % 360) + 360) % 360) };
+    });
+  const trailing = () => page.evaluate(() => document.getAnimations().filter((a) => ((a.effect as KeyframeEffect | null)?.target as Element | null)?.closest?.('.cursor-trail')).length);
+  const fly = async (from: [number, number], to: [number, number]) => {
+    for (let i = 0; i <= 40; i++) {
+      await page.mouse.move(from[0] + ((to[0] - from[0]) * i) / 40, from[1] + ((to[1] - from[1]) * i) / 40);
+      await page.waitForTimeout(8);
+    }
+  };
+  // 오른쪽으로: 기수는 오른쪽(90도), 코끝은 마우스가 있는 바로 그 점
+  await fly([200, 300], [600, 300]);
+  let r = await read();
+  expect([r.x, r.y]).toEqual([600, 300]);
+  expect(Math.abs(r.deg - 90)).toBeLessThan(20);
+  expect(await trailing()).toBeGreaterThan(0);
+  // 아래로: 기수는 아래(180도)
+  await fly([600, 300], [600, 460]);
+  r = await read();
+  expect(Math.abs(r.deg - 180)).toBeLessThan(20);
+  // 멈추면 화살표 커서처럼 왼쪽 위(315도)로 돌아오고, 비행운은 사라진다
+  await expect.poll(async () => (await read()).deg, { timeout: 4000 }).toBeGreaterThan(305);
+  await expect.poll(trailing, { timeout: 4000 }).toBe(0);
+  expect((await read()).x).toBe(600);
 });
