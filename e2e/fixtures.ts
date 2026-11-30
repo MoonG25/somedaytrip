@@ -20,6 +20,8 @@ export const PLACES: Record<string, Hit[]> = {
   츠키지: [poi('츠키지 장외시장', 'Tsukiji Outer Market', 35.6655, 139.7707, '주오구, 도쿄도')],
   하네다: [poi('하네다공항', 'Haneda Airport', 35.5494, 139.7798, '오타구, 도쿄도')],
   스카이트리: [poi('도쿄 스카이트리', 'Tokyo Skytree', 35.7101, 139.8107, '스미다구, 도쿄도')],
+  // 띄어쓰기 없는 긴 일본 주소 (좁은 화면에서 장소 칸이 넘치지 않는지 볼 때)
+  캐릭터: [poi('ちいかわらんど TOKYO Station', 'Chiikawa Land Tokyo Station', 35.68125, 139.76724, '東京都千代田区丸の内1-9-1東京駅一番街B1F東京キャラクターストリート')],
 };
 
 /** 페이지의 /api/places 요청을 고정 결과로 */

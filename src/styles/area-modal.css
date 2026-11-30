@@ -187,6 +187,12 @@
 .item-form > * {
   min-width: 0;
 }
+/* 고른 장소의 긴 주소(한 줄로 줄이는 글)가 장소 칸을 창 밖으로 밀지 않게 */
+.item-form .lbl > *,
+.item-form .place-field > *,
+.item-form .mf-body > * {
+  min-width: 0;
+}
 
 /* 더 적기: 종류·상태·끝 시각·비용·메모는 접어 둔다 */
 .more-fields {

@@ -21,7 +21,11 @@ export default defineConfig({
     locale: 'ko-KR',
     timezoneId: 'Asia/Seoul',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } }],
+  projects: [
+    { name: 'chromium', testIgnore: /iphone\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
+    // 아이폰 사파리 엔진(WebKit)으로만 나는 배치 문제를 본다 (크롬에서는 멀쩡한 넘침 등)
+    { name: 'iphone', testMatch: /iphone\.spec\.ts/, use: { ...devices['iPhone 15'] } },
+  ],
   webServer: {
     command: `rm -rf .e2e-data && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/api/health`,
