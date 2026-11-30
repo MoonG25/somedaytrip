@@ -111,6 +111,12 @@ export async function setTime(page: Page, t: string) {
   await page.selectOption('.sdt-modal[open] select[aria-label="분"]', m);
 }
 
+/** 일정 창의 "더 적기"를 편다 (종류·상태·끝 시각·비용·메모) */
+export async function openMore(page: Page) {
+  const d = page.locator('.sdt-modal[open] .more-fields');
+  if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click();
+}
+
 /** 그날 일정 추가 (기장은 바로, 승객은 바구니로) */
 export async function addItem(page: Page, { day = 1, title, time, place, memo }: { day?: number; title: string; time?: string; place?: string; memo?: string }) {
   await page.locator('.itin-day').nth(day - 1).locator('.itin-add').click();
@@ -121,7 +127,10 @@ export async function addItem(page: Page, { day = 1, title, time, place, memo }:
     await page.fill('.sdt-modal[open] input[aria-label="장소 검색"]', place);
     await page.locator('.sdt-modal[open] .ac-list li[data-i]').first().click();
   }
-  if (memo) await page.fill('.sdt-modal[open] [placeholder="예: 새벽 6시 반 출발"]', memo);
+  if (memo) {
+    await openMore(page);
+    await page.fill('.sdt-modal[open] [placeholder="예: 새벽 6시 반 출발"]', memo);
+  }
   await page.click('.sdt-modal[open] button[type=submit]');
   await page.locator('.sdt-modal[open] .item-form').waitFor({ state: 'detached' });
 }

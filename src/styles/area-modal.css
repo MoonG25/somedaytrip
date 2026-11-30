@@ -187,3 +187,51 @@
 .item-form > * {
   min-width: 0;
 }
+
+/* 더 적기: 종류·상태·끝 시각·비용·메모는 접어 둔다 */
+.more-fields {
+  border-top: 1px solid var(--line);
+}
+.more-fields > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0 8px;
+  font-size: 14px;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+.more-fields > summary::-webkit-details-marker {
+  display: none;
+}
+.more-fields > summary::before {
+  content: '+';
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--field);
+  font-weight: 600;
+}
+.more-fields[open] > summary::before {
+  content: '−';
+}
+.mf-sum {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.more-fields[open] .mf-sum {
+  display: none;
+}
+.mf-body {
+  display: grid;
+  gap: 16px;
+  padding: 6px 0 4px;
+}

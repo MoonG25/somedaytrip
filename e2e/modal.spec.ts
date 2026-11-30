@@ -1,5 +1,5 @@
 // 일정 창: 장소 목록 닫기 · 아무 분 · 끝 시각 · 상태 · 통화 · 저장하고 다음 · 먼 장소 확인
-import { test, expect, createPlan, setTime, type Page } from './fixtures';
+import { test, expect, createPlan, setTime, openMore, type Page } from './fixtures';
 
 const M = '.sdt-modal[open]';
 
@@ -10,7 +10,7 @@ async function openAdd(page: Page) {
 }
 /** 첫 일정의 고치기 창 */
 async function openEdit(page: Page, n = 0) {
-  const row = page.locator('.itinerary .route-item').nth(n);
+  const row = page.locator('.itinerary .tl-row').nth(n);
   await row.hover();
   await row.locator('[aria-label=고치기]').click();
   await page.locator(`${M} .item-form`).waitFor();
@@ -55,7 +55,7 @@ test('장소 목록은 바깥 클릭·Esc·blur로 닫히고 저장을 막지 �
   await expect(list.locator('li[data-i]')).toHaveCount(1);
   await page.click(`${M} button[type=submit]`);
   await expect(page.locator(`${M} .item-form`)).toHaveCount(0);
-  await expect(page.locator('.itinerary .route-item')).toContainText(['아사쿠사 산책']);
+  await expect(page.locator('.itinerary .tl-row')).toContainText(['아사쿠사 산책']);
 
   // 목록 항목 클릭은 그대로 된다
   await openAdd(page);
@@ -70,10 +70,12 @@ test('아무 분이나 넣고 끝 시각을 적는다', async ({ page }) => {
   await openAdd(page);
   await page.locator(`${M} .item-form input.inp`).first().fill('온천');
   await setTime(page, '13:07');
+  // 끝 시각은 "더 적기" 안에 있다
+  await openMore(page);
   await page.selectOption(`${M} select[aria-label="끝 시"]`, '15');
   await page.selectOption(`${M} select[aria-label="끝 분"]`, '26');
   await page.click(`${M} button[type=submit]`);
-  await expect(page.locator('.itinerary .route-item').first()).toContainText('13:07');
+  await expect(page.locator('.itinerary .tl-row').first()).toContainText('13:07');
 
   // 다시 열면 그대로
   await openEdit(page);
@@ -84,7 +86,7 @@ test('아무 분이나 넣고 끝 시각을 적는다', async ({ page }) => {
   // 16:25가 16:20으로 바뀌지 않는다
   await setTime(page, '16:25');
   await page.click(`${M} button[type=submit]`);
-  await expect(page.locator('.itinerary .route-item').first()).toContainText('16:25');
+  await expect(page.locator('.itinerary .tl-row').first()).toContainText('16:25');
 
   // 이름 앞에 적은 시각은 시간 칸으로
   await openAdd(page);
@@ -99,6 +101,7 @@ test('상태와 통화(엔 ↔ 원)를 고르고 원화 환산을 본다', async
   await createPlan(page);
   await openAdd(page);
   await page.locator(`${M} .item-form input.inp`).first().fill('료칸 저녁');
+  await openMore(page);
   const tags = page.locator(`${M} [role=radiogroup][aria-label="상태"]`);
   await expect(tags.locator('[role=radio][aria-checked=true]')).toHaveText('없음');
   await tags.locator('[role=radio]', { hasText: '예약 완료' }).click();
@@ -134,10 +137,12 @@ test('저장하고 다음 일정: 창이 열린 채 같은 날 빈 폼, 순서�
   const title = page.locator(`${M} .item-form input.inp`).first();
   await title.fill('아침 뷔페');
   await setTime(page, '07:30');
+  await openMore(page);
   await page.fill(`${M} [placeholder="예: 새벽 6시 반 출발"]`, '1층 식당\n7시부터');
   await page.click(`${M} .save-next`);
-  // 창은 그대로, 폼은 비고 이름 칸에 포커스
+  // 창은 그대로, 폼은 비고 이름 칸에 포커스. "더 적기"는 다시 접힌다
   await expect(title).toHaveValue('');
+  await expect(page.locator(`${M} .more-fields`)).not.toHaveAttribute('open', '');
   await expect(title).toBeFocused();
   await expect(page.locator(`${M} select[aria-label="시"]`)).toHaveValue('');
   await expect(page.locator(`${M} .day-chips [aria-checked=true]`)).toContainText('DAY 02');
@@ -152,10 +157,10 @@ test('저장하고 다음 일정: 창이 열린 채 같은 날 빈 폼, 순서�
   await title.press('Enter');
   await expect(page.locator(`${M} .item-form`)).toHaveCount(0);
 
-  const day2 = page.locator('.itin-day').nth(1).locator('.route-item .ri-title');
+  const day2 = page.locator('.itin-day').nth(1).locator('.tl-row .tl-title');
   await expect(day2).toHaveText([/아침 뷔페/, /체크아웃/, /버스 타기/]);
   // 여러 줄 메모가 남는다
-  const row = page.locator('.itin-day').nth(1).locator('.route-item').first();
+  const row = page.locator('.itin-day').nth(1).locator('.tl-row').first();
   await row.hover();
   await row.locator('[aria-label=고치기]').click();
   await expect(page.locator(`${M} [placeholder="예: 새벽 6시 반 출발"]`)).toHaveValue('1층 식당\n7시부터');
@@ -195,6 +200,7 @@ test('모바일에서 일정 창이 가로로 넘치지 않는다', async ({ pag
   await page.setViewportSize({ width: 390, height: 844 });
   await createPlan(page);
   await openAdd(page);
+  await openMore(page);
   await page.fill(`${M} input[aria-label="예상 비용"]`, '1200');
   const over = await page.locator(`${M} .sdt-modal-body`).evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(over).toBeLessThanOrEqual(0);

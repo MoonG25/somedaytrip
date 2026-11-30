@@ -13,6 +13,7 @@ import '@/styles/area-ticket.css';
 import '@/styles/theme.css';
 import '@/styles/composer-window.css';
 import '@/styles/album.css';
+import '@/styles/timeline.css';
 import Chrome from '@/components/Chrome';
 import { PLANE } from '@/blog/plans-lib.js';
 import { SITE } from '@/lib/site';

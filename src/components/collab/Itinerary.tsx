@@ -1,5 +1,5 @@
 'use client';
-// 일정 · 가 볼 곳. moon.log 계획 상세의 "Places to see"(번호 목록 + 지도) 모양에 협업을 얹었다.
+// 일정 · 가 볼 곳. 날마다 타임라인(시각 · 점 · 이름) + 지도. 줄을 누르면 펼쳐져 메모·가는 방법·고치기가 나온다.
 //  - 기장: 고치면 바로 반영 (서버 액션)
 //  - 승객: 고친 내용이 "제안 바구니"(이 브라우저)에 모였다가, 제목을 붙여 한 번에 제안
 //  - 긴 시간표(80줄 넘게)도 다루기 쉽게: 날짜 접기·날짜 칩, 이동 구간은 한 줄, 끌어서 순서 바꾸기
@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { GoMode, Item, Op, Plan, Proposal } from '@/lib/types';
 import { diffItem, describeOps, findConflicts, GO, KINDS, opCounts, pendingGroups, stage, stagedView, TAGS, type Mark, type PendingGroup } from '@/lib/proposals';
-import { curOf, fmtMoney, fmtWithKRW, sumKRW } from '@/lib/money';
+import { curOf, fmtMoney, fmtWithKRW } from '@/lib/money';
 import { optimizeRoute, routeKm } from '@/blog/plans-lib.js';
 import { loadLeaflet, createMap, destroyMap, pinIcon } from '@/blog/leaflet.js';
 import { krwPer } from '@/blog/live.js';
@@ -16,7 +16,7 @@ import { rememberPlan } from '@/lib/mine';
 import { googleDirections, googleMapsAt } from '@/lib/links';
 import ItemModal from './ItemModal';
 import Modal from './Modal';
-import OpCard, { timeText } from './OpCard';
+import OpCard from './OpCard';
 import { GhostRow, SuggQueue, SuggStrips, useDecide } from './Suggestions';
 import { broadcast, dayColor, dayLabel, km, toast } from './util';
 
@@ -137,24 +137,9 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
     };
   }, [curs]);
   const money = (it: Pick<Item, 'cost' | 'cur'>) => (it.cost ? fmtWithKRW(it.cost, it.cur, rates[curOf(it.cur)]) : '');
-  /** 그날 비용 합계: 환율을 다 알면 원화 하나로, 모르면 통화별로 */
-  const costSum = (list: Item[]) => {
-    const paid = list.filter((i) => i.cost);
-    if (!paid.length) return '';
-    const { total, known } = sumKRW(paid, rates);
-    const foreign = paid.some((i) => curOf(i.cur) !== 'KRW');
-    if (known) return `${foreign ? '≈ ' : ''}${fmtMoney(total, 'KRW')}`;
-    const by = new Map<string, number>();
-    for (const i of paid) by.set(curOf(i.cur), (by.get(curOf(i.cur)) || 0) + (i.cost ?? 0));
-    return [...by].map(([c, n]) => fmtMoney(n, c)).join(' + ');
-  };
 
   /* ---------- 날짜 접기 ---------- */
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  // 이동수단 고르기를 연 일정
-  const [goOpen, setGoOpen] = useState<string | null>(null);
-  // 펼친 메모 (긴 메모는 두 줄만 보이고 눌러서 펼친다)
-  const [openMemo, setOpenMemo] = useState<Set<string>>(new Set());
   useEffect(() => {
     let saved: unknown = null;
     try {
@@ -369,11 +354,13 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
     if (mapDay !== 'all' && !mapDays.includes(mapDay)) setMapDay('all');
   }, [mapDay, mapDays]);
 
-  const focusItem = (id: string) => {
+  /** 줄을 누르면 펼치고(다시 누르면 접고), 장소가 있으면 지도에서 그곳으로 */
+  const toggleRow = (id: string) => {
+    if (focus === id) return setFocus(null);
     setFocus(id);
     const it = rows.find((r) => r.item.id === id)?.item;
     const m = mapRef.current;
-    if (!it?.place || !m) return toast('장소가 없는 일정이에요', '·');
+    if (!it?.place || !m) return;
     // 다른 날만 보고 있었으면 그 일정의 날로 바꾼다
     if (mapDay !== 'all' && mapDay !== it.day) setMapDay(it.day);
     m.map.flyTo([it.place.lat, it.place.lng], Math.max(m.map.getZoom(), 14), { duration: 0.8 });
@@ -667,14 +654,14 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
               return (
                 <div key="someday" className="itin-day cand">
                   <button type="button" className="itin-add" onClick={() => setEdit({ item: null, day: null })}>
-                    + 날짜 미정 · 언젠가 가 볼 곳 적어 두기
+                    <span className="tl-dot" aria-hidden="true">
+                      +
+                    </span>
+                    날짜 미정 · 언젠가 가 볼 곳 적어 두기
                   </button>
                 </div>
               );
             const liveList = list.filter((r) => r.mark !== 'remove');
-            const cost = costSum(liveList.map((r) => r.item));
-            // 그날 마지막 숙소 = 오늘 밤 묵는 곳
-            const tonight = day == null ? undefined : [...liveList].reverse().find((r) => r.item.kind === 'stay')?.item;
             const isClosed = closed.has(dayKey(day));
             const bodyId = `day-body-${dayKey(day)}`;
             return (
@@ -684,7 +671,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                     <span className="mono">{dl.code}</span>
                     <b>{dl.text}</b>
                     <small className="faint">
-                      {[liveList.length ? `${liveList.length}곳` : '', cost, tonight ? `🛏 ${tonight.title}` : ''].filter(Boolean).join(' · ')}
+                      {liveList.length ? `${liveList.length}곳` : ''}
                     </small>
                     <span className="itin-chev" aria-hidden="true" />
                   </button>
@@ -702,7 +689,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                   ) : null}
                 </h3>
                 <div id={bodyId} className="itin-body" hidden={isClosed}>
-                  <ol className="route-list" role="list">
+                  <ol className="tl" role="list">
                     {(() => {
                       // 시간이 있는 추가 제안은 그 시간 자리에, 나머지는 그날 끝에 (우선순위 순)
                       const at = new Map<number, PendingGroup[]>();
@@ -714,45 +701,24 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                         else at.set(pos, [...(at.get(pos) || []), g]);
                       }
                       const ghost = (g: PendingGroup) => <GhostRow key={g.key} g={g} owner={owner} mine={mineSet} ctl={ctl} onFocus={() => setFocus(null)} />;
-                      /** 일정 사이: 이동수단 하나만 고른다 (다음 일정의 go). 고르면 구글 길찾기도 그 수단으로 */
+                      /** 여기까지 가는 방법 (이 일정의 go). 고른 것을 다시 누르면 비운다 */
+                      const pickGo = (it: Item, v: GoMode) => {
+                        const next: GoMode = v === (it.go || '') ? '' : v;
+                        const op = diffItem(it, { ...it, go: next });
+                        if (op) commit([op], next ? `${GO[next as Exclude<GoMode, ''>].label}로 정했어요` : '이동수단을 비웠어요');
+                      };
+                      /** 일정 사이: 정해 둔 이동수단만 한 줄 (정하는 곳은 일정을 눌러 펼친 자리) */
                       const goOf = (from: Item | null, to: Row) => {
                         const it = to.item;
-                        if (!from?.place && !it.go) return null;
-                        const go: GoMode = it.go || '';
-                        const g = go ? GO[go as Exclude<GoMode, ''>] : null;
-                        const can = !(to.mark && !owner) && to.mark !== 'remove';
-                        const dir = from?.place && it.place && go && go !== 'flight' ? googleDirections(from.place, it.place, g?.gmode) : null;
-                        const open = goOpen === it.id;
-                        const pick = (v: GoMode) => {
-                          setGoOpen(null);
-                          if (v === go) return;
-                          const op = diffItem(it, { ...it, go: v });
-                          if (op) commit([op], v ? `${GO[v as Exclude<GoMode, ''>].label}로 정했어요` : '이동수단을 비웠어요');
-                        };
+                        const g = it.go ? GO[it.go as Exclude<GoMode, ''>] : null;
+                        if (!g) return null;
+                        const dir = from?.place && it.place && it.go !== 'flight' ? googleDirections(from.place, it.place, g.gmode) : null;
                         return (
-                          <li key={`go-${it.id}`} className={`ri-go${g ? ' has-go' : ''}`}>
-                            <span className="leg-rail" aria-hidden="true" />
-                            {can ? (
-                              <button type="button" className="go-pick" aria-expanded={open} onClick={() => setGoOpen(open ? null : it.id)} aria-label={`${it.title}까지 이동수단: ${g ? g.label : '정하지 않음'}`}>
-                                {g ? `${g.icon} ${g.label}` : '+ 이동수단'}
-                              </button>
-                            ) : g ? (
-                              <span className="go-pick">{`${g.icon} ${g.label}`}</span>
-                            ) : null}
-                            {open ? (
-                              <span className="go-menu" role="radiogroup" aria-label="이동수단">
-                                {(Object.keys(GO) as Exclude<GoMode, ''>[]).map((k) => (
-                                  <button key={k} type="button" role="radio" aria-checked={go === k} onClick={() => pick(k)}>
-                                    {GO[k].icon} {GO[k].label}
-                                  </button>
-                                ))}
-                                {go ? (
-                                  <button type="button" className="go-clear" onClick={() => pick('')}>
-                                    지우기
-                                  </button>
-                                ) : null}
-                              </span>
-                            ) : dir ? (
+                          <li key={`go-${it.id}`} className="tl-go">
+                            <span className="tl-go-mode">
+                              {g.icon} {g.label}
+                            </span>
+                            {dir ? (
                               <a className="leg-dir" href={dir} target="_blank" rel="noopener noreferrer" aria-label={`${it.title}까지 구글 길찾기`}>
                                 길찾기
                               </a>
@@ -760,41 +726,34 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                           </li>
                         );
                       };
-                      const rowOf = (r: Row, i: number) => {
+                      const rowOf = (r: Row, i: number, from: Item | null) => {
                         const it = r.item;
                         const far = r.mark !== 'remove' && route.warn.has(it.id);
                         const li = liveList.indexOf(r);
                         const fixed = !!r.mark && !owner; // 바구니에서 고친 줄: 되돌리기·고치기만
-                        const no = day == null ? '··' : String(i + 1).padStart(2, '0');
+                        const on = focus === it.id;
+                        // 점 안의 번호는 지도 핀 번호와 같다 (장소가 없으면 빈 점)
+                        const no = day != null && it.place ? String(i + 1) : '';
                         const tag = it.tag ? TAGS[it.tag] : null;
-                        const badges = (
-                          <>
-                            {tag ? (
-                              <span className={`ri-tag t-${it.tag}`}>
-                                <span aria-hidden="true">{tag.icon}</span> {tag.label}
-                              </span>
-                            ) : null}
-                            {r.mark ? <span className={`ri-badge ${r.mark}`}>{r.mark === 'add' ? '추가 예정' : r.mark === 'remove' ? '삭제 예정' : '수정 예정'}</span> : null}
-                            {far ? (
-                              <span className="ri-far" title={`앞뒤 일정과 ${FAR_KM}km 넘게 떨어져 있어요. 장소를 다시 골라 보세요. 총 이동 거리와 지도 선에서는 뺐어요.`}>
-                                ⚠ 멀리 떨어진 장소 <small>· 거리·지도 선에서 뺐어요</small>
-                              </span>
-                            ) : null}
-                          </>
-                        );
+                        const sub = [it.place && it.place.name !== it.title ? it.place.name : '', it.cost ? fmtMoney(it.cost, curOf(it.cur)) : '', it.memo.split('\n')[0]].filter(Boolean).join(' · ');
+                        const canGo = day != null && r.mark !== 'remove' && !fixed && (i > 0 || !!from || !!it.go);
                         return (
                           <li
                             key={it.id}
                             data-item={it.id}
-                            className={`route-item${r.mark ? ` is-${r.mark}` : ''}${focus === it.id ? ' on' : ''}${it.kind === 'stay' ? ' is-stay' : ''}${tonight?.id === it.id ? ' is-tonight' : ''}${far ? ' is-far' : ''}`}
-                            onClick={() => focusItem(it.id)}
+                            className={`tl-row k-${it.kind}${no ? '' : ' no-place'}${r.mark ? ` is-${r.mark}` : ''}${on ? ' on' : ''}${far ? ' is-far' : ''}`}
+                            onClick={() => toggleRow(it.id)}
                           >
+                            <span className="tl-time mono">
+                              {it.time}
+                              {it.time && it.end ? <small>–{it.end}</small> : null}
+                            </span>
                             {fixed || r.mark === 'remove' ? (
-                              <span className="route-no mono">{no}</span>
+                              <span className="tl-dot mono">{no}</span>
                             ) : (
                               <button
                                 type="button"
-                                className="route-no ri-grip mono"
+                                className="tl-dot tl-grip mono"
                                 aria-label={`${it.title} 순서 옮기기 (끌거나 ↑↓ 키)`}
                                 title="끌어서 순서 바꾸기"
                                 onClick={(e) => e.stopPropagation()}
@@ -809,55 +768,49 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                                   }
                                 }}
                               >
-                                <span className="ri-no">{no}</span>
-                                <span className="ri-dots" aria-hidden="true" />
+                                {no}
                               </button>
                             )}
-                              <div className="ri-body">
-                                {tonight?.id === it.id ? <p className="ri-tonight">🛏 오늘 밤 묵는 곳</p> : null}
-                                {/* 시각이 먼저, 이름은 짧게. 거리는 앞 연결 줄로 옮겼다 */}
-                                <div className="ri-title">
-                                  {timeText(it) ? <span className="ri-time mono">{timeText(it)}</span> : null}
-                                  <strong>
-                                    {KINDS[it.kind].icon} {it.title}
-                                  </strong>{' '}
-                                  {badges}
-                                </div>
-                                {(it.place && it.place.name !== it.title) || it.cost ? (
-                                  <p className="ri-meta">{[it.place && it.place.name !== it.title ? `📍 ${it.place.name}` : '', money(it)].filter(Boolean).join(' · ')}</p>
+                            <div className="tl-main">
+                              <div className="tl-title">
+                                <strong>{it.title}</strong>
+                                {tag ? (
+                                  <span className={`tl-tag t-${it.tag}`}>
+                                    <span aria-hidden="true">{tag.icon}</span> {tag.label}
+                                  </span>
                                 ) : null}
-                                {it.memo ? (
-                                  (() => {
-                                    const long = it.memo.includes('\n') || it.memo.length > 40;
-                                    const open = openMemo.has(it.id);
-                                    return (
-                                      <p
-                                        className={`ri-note${long ? ' is-long' : ''}${open ? ' is-open' : ''}`}
-                                        onClick={
-                                          long
-                                            ? (e) => {
-                                                e.stopPropagation();
-                                                setOpenMemo((m) => {
-                                                  const n = new Set(m);
-                                                  if (n.has(it.id)) n.delete(it.id);
-                                                  else n.add(it.id);
-                                                  return n;
-                                                });
-                                              }
-                                            : undefined
-                                        }
-                                        title={long ? (open ? '접기' : '메모 펼치기') : undefined}
-                                      >
-                                        {it.memo}
-                                      </p>
-                                    );
-                                  })()
+                                {r.mark ? <span className={`ri-badge ${r.mark}`}>{r.mark === 'add' ? '추가 예정' : r.mark === 'remove' ? '삭제 예정' : '수정 예정'}</span> : null}
+                                {far ? (
+                                  <span className="ri-far" title={`앞뒤 일정과 ${FAR_KM}km 넘게 떨어져 있어요. 장소를 다시 골라 보세요. 총 이동 거리와 지도 선에서는 뺐어요.`}>
+                                    ⚠ 멀리 떨어진 장소 <small>· 거리·지도 선에서 뺐어요</small>
+                                  </span>
                                 ) : null}
                               </div>
-                            <div className="ri-actions" onClick={(e) => e.stopPropagation()}>
+                              {!on && sub ? <p className="tl-sub">{sub}</p> : null}
+                              {on ? (
+                                <div className="tl-more">
+                                  {(it.place && it.place.name !== it.title) || it.cost ? (
+                                    <p className="tl-meta">{[it.place && it.place.name !== it.title ? `📍 ${it.place.name}` : '', money(it)].filter(Boolean).join(' · ')}</p>
+                                  ) : null}
+                                  {it.memo ? <p className="tl-memo">{it.memo}</p> : null}
+                                  {canGo ? (
+                                    <div className="tl-goset" role="radiogroup" aria-label={`${it.title}까지 가는 방법`} onClick={(e) => e.stopPropagation()}>
+                                      <span className="faint">여기까지</span>
+                                      {(Object.keys(GO) as Exclude<GoMode, ''>[]).map((k) => (
+                                        <button key={k} type="button" role="radio" aria-checked={it.go === k} onClick={() => pickGo(it, k)}>
+                                          {GO[k].icon} {GO[k].label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                            </div>
+                            <div className="tl-acts" onClick={(e) => e.stopPropagation()}>
                               {it.place && r.mark !== 'remove' ? (
-                                <a className="ri-btn ri-gmap" href={googleMapsAt(it.place.lat, it.place.lng)} target="_blank" rel="noopener noreferrer" aria-label={`${it.title} Google 지도에서 보기`} title="Google 지도에서 보기">
-                                  G
+                                <a className="tl-btn tl-gmap" href={googleMapsAt(it.place.lat, it.place.lng)} target="_blank" rel="noopener noreferrer" aria-label={`${it.title} Google 지도에서 보기`} title="Google 지도에서 보기">
+                                  <span aria-hidden="true">G</span>
+                                  <b>지도</b>
                                 </a>
                               ) : null}
                               {fixed ? (
@@ -866,28 +819,31 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                                     되돌리기
                                   </button>
                                   {r.mark !== 'remove' ? (
-                                    <button type="button" className="ri-btn" onClick={() => setEdit({ item: it, day: it.day })} aria-label="고치기">
-                                      ✎
+                                    <button type="button" className="tl-btn" onClick={() => setEdit({ item: it, day: it.day })} aria-label="고치기">
+                                      <span aria-hidden="true">✎</span>
+                                      <b>고치기</b>
                                     </button>
                                   ) : null}
                                 </>
                               ) : (
                                 <>
+                                  <button type="button" className="tl-btn" onClick={() => setEdit({ item: it, day: it.day })} aria-label="고치기">
+                                    <span aria-hidden="true">✎</span>
+                                    <b>고치기</b>
+                                  </button>
                                   {li > 0 ? (
-                                    <button type="button" className="ri-btn ri-up" onClick={() => move(it.id, -1)} aria-label="위로">
-                                      ↑
+                                    <button type="button" className="tl-btn tl-up" onClick={() => move(it.id, -1)} aria-label="위로">
+                                      <span aria-hidden="true">↑</span>
                                     </button>
                                   ) : null}
                                   {li >= 0 && li < liveList.length - 1 ? (
-                                    <button type="button" className="ri-btn ri-down" onClick={() => move(it.id, 1)} aria-label="아래로">
-                                      ↓
+                                    <button type="button" className="tl-btn tl-down" onClick={() => move(it.id, 1)} aria-label="아래로">
+                                      <span aria-hidden="true">↓</span>
                                     </button>
                                   ) : null}
-                                  <button type="button" className="ri-btn" onClick={() => setEdit({ item: it, day: it.day })} aria-label="고치기">
-                                    ✎
-                                  </button>
-                                  <button type="button" className="ri-btn" onClick={() => remove(it.id)} aria-label="지우기">
-                                    ✕
+                                  <button type="button" className="tl-btn tl-del" onClick={() => remove(it.id)} aria-label="지우기">
+                                    <span aria-hidden="true">✕</span>
+                                    <b>지우기</b>
                                   </button>
                                 </>
                               )}
@@ -895,7 +851,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                             {r.mark !== 'remove' ? (
                               <button
                                 type="button"
-                                className="ri-below"
+                                className="tl-below"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   addBelow(it);
@@ -915,7 +871,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                       list.forEach((r, i) => {
                         out.push(...(at.get(i) || []).map(ghost));
                         if (day != null && r.mark !== 'remove') out.push(goOf(prev, r));
-                        out.push(rowOf(r, i));
+                        out.push(rowOf(r, i, prev));
                         const strips = showSugg ? stripsByItem.get(r.item.id) : undefined;
                         if (strips?.length) out.push(<SuggStrips key={`s-${r.item.id}`} groups={strips} items={items} owner={owner} mine={mineSet} ctl={ctl} />);
                         if (r.item.place && r.mark !== 'remove') prev = r.item;
@@ -924,8 +880,11 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                       return out;
                     })()}
                   </ol>
-                  <button type="button" className="itin-add" onClick={() => setEdit({ item: null, day })}>
-                    + {day == null ? '후보 추가' : `${dl.code}에 일정 추가`}
+                  <button type="button" className="itin-add" onClick={() => setEdit({ item: null, day })} aria-label={day == null ? '후보 추가' : `${dl.code}에 일정 추가`}>
+                    <span className="tl-dot" aria-hidden="true">
+                      +
+                    </span>
+                    {day == null ? '후보 추가' : '일정 추가'}
                   </button>
                 </div>
               </div>
@@ -1050,11 +1009,25 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
     </section>
   );
 
-  /** 새 일정의 자리: "이 아래에 추가"면 그 자리, 창에서 날짜를 바꿨으면 그날 끝 */
+  /** 새 일정의 자리: "이 아래에 추가"면 그 자리, 시각을 적었으면 그 시각 자리, 아니면 그날 끝 */
   function placeNew(next: Item): Item {
     if (edit?.order != null && next.day === edit.day) return { ...next, order: edit.order };
+    const at = timeSlot(next);
+    if (at != null) return { ...next, order: at };
     if (edit && next.day !== edit.day) return { ...next, order: nextOrder(next.day) };
     return next;
+  }
+
+  /** 시각을 적은 새 일정이 들어갈 자리: 나보다 늦은 첫 일정 바로 앞. 그날이 시간순이 아니거나 사이에 자리가 없으면 null (그날 끝으로) */
+  function timeSlot(next: Item): number | null {
+    if (!next.time || next.day == null || outOfOrder(next.day)) return null;
+    const list = sameDay(next.day);
+    const i = list.findIndex((x) => x.time && x.time > next.time);
+    if (i < 0) return null;
+    const a = list[i - 1];
+    const b = list[i];
+    if (tight(a, b)) return null;
+    return a ? (a.order + b.order) / 2 : b.order - 1;
   }
 }
 

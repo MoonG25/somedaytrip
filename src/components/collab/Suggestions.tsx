@@ -133,28 +133,29 @@ export function GhostRow({ g, owner, mine, ctl, onFocus }: { g: PendingGroup; ow
   if (g.primary.op.type !== 'add') return null;
   const it = g.primary.op.item;
   return (
-    <li className="route-item is-ghost" data-sugg={g.key} onClick={onFocus} aria-label={`제안: ${it.title}, ${whoOf(g)}`}>
-      <span className="route-no mono" aria-hidden="true">
+    <li className="tl-row is-ghost" data-sugg={g.key} onClick={onFocus} aria-label={`제안: ${it.title}, ${whoOf(g)}`}>
+      <span className="tl-time mono">{it.time}</span>
+      <span className="tl-dot mono" aria-hidden="true">
         ＋
       </span>
-      <div className="ri-body">
-        <div className="ri-title">
-          <strong>
-            {KINDS[it.kind].icon} {it.title}
-          </strong>{' '}
+      <div className="tl-main">
+        <div className="tl-title">
+          <strong>{it.title}</strong>
           <span className="ri-badge add">추가 제안</span>
           {it.tag && TAGS[it.tag] ? (
-            <span className={`ri-tag t-${it.tag}`}>
+            <span className={`tl-tag t-${it.tag}`}>
               <span aria-hidden="true">{TAGS[it.tag].icon}</span> {TAGS[it.tag].label}
             </span>
           ) : null}
         </div>
-        <p className="ri-meta mono">{[timeText(it), it.place && it.place.name !== it.title ? `📍 ${it.place.name}` : '', it.cost ? costText(it.cost, it.cur) : ''].filter(Boolean).join(' · ')}</p>
-        {it.memo ? <p>{it.memo}</p> : null}
+        {(it.place && it.place.name !== it.title) || it.cost ? (
+          <p className="tl-sub">{[it.place && it.place.name !== it.title ? `📍 ${it.place.name}` : '', it.cost ? costText(it.cost, it.cur) : ''].filter(Boolean).join(' · ')}</p>
+        ) : null}
+        {it.memo ? <p className="tl-sub">{it.memo}</p> : null}
         {g.lead && g.primary.message ? <p className="sg-msg">💬 {g.primary.message}</p> : null}
         <SuggWho g={g} />
       </div>
-      <div className="ri-actions sg-col">
+      <div className="tl-acts sg-col">
         <SuggActions g={g} owner={owner} mine={mine} ctl={ctl} />
       </div>
     </li>
@@ -164,7 +165,7 @@ export function GhostRow({ g, owner, mine, ctl, onFocus }: { g: PendingGroup; ow
 /** 수정·빼기 제안: 해당 일정 아래 줄 */
 export function SuggStrips({ groups, items, owner, mine, ctl }: { groups: PendingGroup[]; items: Item[]; owner: boolean; mine: Set<number>; ctl: Ctl }) {
   return (
-    <li className="ri-suggs" aria-label="이 일정에 대한 제안">
+    <li className="tl-suggs" aria-label="이 일정에 대한 제안">
       {groups.map((g) => {
         const op = g.primary.op;
         const ch = changeRows(op, items);

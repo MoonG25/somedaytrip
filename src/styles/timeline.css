@@ -1,0 +1,447 @@
+/* ==========================================================================
+   일정 타임라인
+   - 한 줄 = 시각 · 점 · 이름. 점 안의 번호는 지도 핀 번호와 같다 (장소가 없으면 빈 점)
+   - 줄을 누르면 펼쳐진다: 장소·메모·여기까지 가는 방법·버튼
+   - 버튼은 마우스를 올리거나 줄을 펼쳤을 때만 보인다
+   ========================================================================== */
+
+.itin {
+  --tl-time: 46px;
+  --tl-dot: 24px;
+  --tl-gap: 10px;
+  /* 세로선이 지나는 자리 (점 가운데) */
+  --tl-rail: calc(var(--tl-time) + var(--tl-gap) + var(--tl-dot) / 2);
+  /* 이름이 시작하는 자리 */
+  --tl-text: calc(var(--tl-time) + var(--tl-dot) + var(--tl-gap) * 2);
+}
+.tl {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tl > li {
+  position: relative;
+}
+.tl > li::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--tl-rail) - 1px);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+.tl > li:first-child::before {
+  top: 20px;
+}
+.tl > li:last-child::before {
+  bottom: auto;
+  height: 20px;
+}
+.tl > li:only-child::before {
+  display: none;
+}
+
+/* ---------- 한 줄 ---------- */
+.tl-row {
+  display: grid;
+  grid-template-columns: var(--tl-time) var(--tl-dot) minmax(0, 1fr);
+  column-gap: var(--tl-gap);
+  align-items: start;
+  padding: 8px 6px 8px 0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.tl-row:hover {
+  --tl-bg: color-mix(in oklab, var(--ink) 3%, var(--paper));
+  background: var(--tl-bg);
+}
+.tl-row.on {
+  background: color-mix(in oklab, var(--dc, var(--accent)) 6%, var(--paper));
+}
+.tl-time {
+  padding-top: 3px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.tl-time small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.tl-dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--tl-dot);
+  height: var(--tl-dot);
+  padding: 0;
+  border: 2px solid var(--dc, var(--accent));
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--dc, var(--accent-strong));
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+button.tl-dot {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* 손가락으로 잡기 쉽게: 보이는 점은 작게, 잡히는 자리는 넓게 */
+button.tl-dot::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+button.tl-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* 장소가 없는 일정: 작은 빈 점 (누르는 자리는 그대로) */
+.tl-row.no-place .tl-dot {
+  border-color: transparent;
+  background: transparent;
+}
+.tl-row.no-place .tl-dot::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.tl-main {
+  min-width: 0;
+  padding-top: 1px;
+}
+.tl-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  line-height: 1.4;
+}
+.tl-title strong {
+  font-size: 15.5px;
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+/* 예전 '이동' 줄은 한 톤 가볍게 */
+.tl-row.k-move .tl-title strong {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.tl-title .ri-badge,
+.tl-title .ri-far {
+  margin-left: 0;
+}
+.tl-tag {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tl-tag.t-booked {
+  color: var(--under);
+}
+.tl-tag.t-hope {
+  color: var(--tone-preparing);
+}
+.tl-tag.t-maybe {
+  color: var(--ink-3);
+}
+.tl-sub {
+  margin: 1px 0 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 펼친 줄 ---------- */
+.tl-more {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+.tl-meta,
+.tl-memo {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.tl-memo {
+  white-space: pre-line;
+}
+.tl-goset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.tl-goset button {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.tl-goset button[aria-checked='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* ---------- 버튼: 마우스를 올리면 오른쪽에, 줄을 펼치면 아래 한 줄로 ---------- */
+.tl-acts {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 20px;
+  background: linear-gradient(90deg, transparent, var(--tl-bg, var(--paper)) 18px);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.tl-row:hover .tl-acts,
+.tl-row:focus-within .tl-acts {
+  opacity: 1;
+}
+.tl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tl-btn:hover {
+  background: var(--field);
+  color: var(--ink);
+}
+.tl-btn b {
+  display: none;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.tl-gmap span {
+  font-weight: 800;
+  color: #4285f4;
+}
+.tl-acts .link-u {
+  font-size: 12.5px;
+}
+/* 펼친 줄 · 제안 · 바구니에 담은 줄: 버튼이 늘 보이고 아래 한 줄로 */
+.tl-row.on .tl-acts,
+.tl-row.is-ghost .tl-acts,
+.tl-row.is-add .tl-acts,
+.tl-row.is-update .tl-acts,
+.tl-row.is-remove .tl-acts {
+  position: static;
+  grid-column: 3;
+  grid-row: 2;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-left: 0;
+  background: none;
+  opacity: 1;
+}
+.tl-row.on .tl-btn {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-2);
+}
+.tl-row.on .tl-btn b {
+  display: inline;
+}
+.tl-row.on .tl-del {
+  margin-left: auto;
+}
+/* 터치 화면: 펼치기 전에는 버튼을 두지 않는다 (보이지 않는 버튼이 눌리지 않게) */
+@media (hover: none) {
+  .tl-row:not(.on):not(.is-ghost):not(.is-add):not(.is-update):not(.is-remove) .tl-acts {
+    display: none;
+  }
+}
+
+/* 이 아래에 추가 (마우스로만) */
+.tl-below {
+  position: absolute;
+  left: calc(var(--tl-rail) - 9px);
+  bottom: -9px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+}
+.tl-row:hover .tl-below,
+.tl-below:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .tl-below {
+    display: none;
+  }
+}
+
+/* ---------- 일정 사이: 정해 둔 이동수단 ---------- */
+.tl-go {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 1px 0 1px var(--tl-text);
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.tl-go-mode {
+  font-weight: 600;
+}
+.tl-go .leg-dir {
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- 승객 바구니 표시 · 끌어 옮기기 ---------- */
+.tl-row.is-add {
+  background: color-mix(in oklab, var(--under) 7%, transparent);
+}
+.tl-row.is-update {
+  background: color-mix(in oklab, var(--tone-preparing) 8%, transparent);
+}
+.tl-row.is-remove .tl-title strong,
+.tl-row.is-remove .tl-sub {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+.tl-row.dragging {
+  z-index: 5;
+  background: var(--paper);
+  box-shadow: 0 10px 28px -12px rgb(0 0 0 / 0.35);
+  transition: none;
+  cursor: grabbing;
+}
+.tl-row.drop-before {
+  box-shadow: inset 0 3px 0 var(--dc, var(--accent));
+}
+.tl-row.drop-after {
+  box-shadow: inset 0 -3px 0 var(--dc, var(--accent));
+}
+
+/* ---------- 대기 중인 제안 ---------- */
+.tl-row.is-ghost {
+  margin: 4px 0;
+  background: color-mix(in oklab, var(--under) 5%, transparent);
+  outline: 1.5px dashed color-mix(in oklab, var(--under) 55%, var(--line));
+  outline-offset: -1px;
+  cursor: default;
+}
+.tl-row.is-ghost .tl-dot {
+  border-style: dashed;
+  border-color: var(--under);
+  color: var(--under);
+}
+.tl-row.is-ghost .tl-main > :not(.sg-who):not(.sg-msg) {
+  opacity: 0.7;
+}
+.tl-row.is-ghost .tl-sub {
+  white-space: normal;
+}
+/* 날짜 머리: 곳 수는 오른쪽에 작게 */
+.itin .itin-fold {
+  flex-wrap: nowrap;
+}
+.itin .itin-fold small {
+  flex: none;
+  white-space: nowrap;
+}
+.tl-suggs {
+  margin: 0 0 6px;
+  padding: 0 0 0 var(--tl-text);
+}
+
+/* ---------- 일정 추가 ---------- */
+.itin .itin-add {
+  display: flex;
+  align-items: center;
+  gap: var(--tl-gap);
+  width: 100%;
+  margin-top: 2px;
+  padding: 8px 6px 8px calc(var(--tl-time) + var(--tl-gap));
+  border: 0;
+  border-radius: 12px;
+  color: var(--ink-3);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.itin .itin-add:hover {
+  background: color-mix(in oklab, var(--ink) 3%, transparent);
+  color: var(--ink);
+}
+.itin-add .tl-dot {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+.itin-day.cand .itin-add {
+  padding-left: 0;
+}
+
+@media (max-width: 560px) {
+  .itin {
+    --tl-time: 40px;
+    --tl-gap: 8px;
+  }
+  .tl-time {
+    font-size: 12.5px;
+  }
+  .tl-title strong {
+    font-size: 15px;
+  }
+}

@@ -1,8 +1,10 @@
 'use client';
-// 일정 추가·수정 창. 작성 화면과 같은 부품을 쓴다: DAY 칩, 시간 고르기, 자동완성 장소 검색, 금액 입력.
+// 일정 추가·수정 창. 처음엔 세 가지만 묻는다: 무엇을 · 언제 · 어디서.
+// 나머지(종류·끝 시각·비용·상태·메모)는 "더 적기"에 접어 둔다. 이름에 적은 시각("오후 5시 30분 …")과 "(예약완료)"는 알아서 칸으로 옮긴다.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Item, ItemTag, Kind, Place, Plan } from '@/lib/types';
 import { KINDS, TAGS } from '@/lib/proposals';
+import { leadTime, trailTag } from '@/lib/quick';
 import { curOf, fmtMoney, toKRW } from '@/lib/money';
 import { reverse, nameOf, enOf } from '@/blog/geo.js';
 import { loadLeaflet, createMap, destroyMap, pinIcon } from '@/blog/leaflet.js';
@@ -273,13 +275,6 @@ function PlaceField({
   );
 }
 
-const QUICK_TIMES: [string, string][] = [
-  ['아침', '09:00'],
-  ['점심', '12:00'],
-  ['오후', '15:00'],
-  ['저녁', '18:30'],
-  ['밤', '21:00'],
-];
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 const hourText = (x: string) => (Number(x) < 12 ? `오전 ${Number(x) || 12}시` : `오후 ${Number(x) - 12 || 12}시`);
@@ -305,30 +300,6 @@ function HM({ value, onChange, label, none }: { value: string; onChange: (v: str
           </option>
         ))}
       </select>
-    </div>
-  );
-}
-
-/** 시간: 시작(필수 아님) – 끝(선택) + 빠른 칩 (기본 시간 입력은 디자인과 안 맞아서) */
-function TimePick({ value, end, onChange, onEnd }: { value: string; end: string; onChange: (v: string) => void; onEnd: (v: string) => void }) {
-  return (
-    <div className="time-pick">
-      <div className="tp-range">
-        <HM value={value} onChange={onChange} label="" none="시간 없음" />
-        <span className="tp-end">
-          <span className="tp-dash" aria-hidden="true">
-            끝
-          </span>
-          <HM value={end} onChange={onEnd} label="끝 " none="없음" />
-        </span>
-      </div>
-      <div className="chips tp-quick">
-        {QUICK_TIMES.map(([label, t]) => (
-          <button key={t} type="button" className="chip" aria-pressed={value === t} onClick={() => onChange(value === t ? '' : t)}>
-            {label} <span className="mono faint">{t}</span>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -406,11 +377,6 @@ function CostField({ cost, cur, curs, onChange }: { cost: number | null; cur: st
   );
 }
 
-// 이름 앞에 시각을 적으면 시간 칸으로 옮긴다: "13:07 점심", "16:40-17:30 체크인"
-// 이름 칸이 구분자(-–~→)로 시작하면 아직 끝 시각을 치는 중이라 떼지 않는다 ("16:40 - 17:30 체크인"을 한 글자씩 칠 때)
-const LEAD_TIME = /^\s*(\d{1,2}):([0-5]\d)(?:\s*[-–~→]\s*(\d{1,2}):([0-5]\d))?\s+(?![-–~→])(\S[\s\S]*)$/;
-const hhmm = (h: string, m: string) => (Number(h) < 24 ? `${h.padStart(2, '0')}:${m}` : null);
-
 export interface ItemModalProps {
   open: boolean;
   plan: Pick<Plan, 'target' | 'days' | 'coords' | 'currency' | 'via'>;
@@ -457,11 +423,14 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
   const kindPicked = useRef(false);
   // 이름으로 찾은 장소 추천 (한 번 눌러 고르기)
   const [suggest, setSuggest] = useState<Hit | null>(null);
+  // "더 적기": 새 일정은 접어 두고, 고칠 때는 적어 둔 것이 있으면 편다
+  const [more, setMore] = useState(false);
   useEffect(() => {
     if (!open) return;
     last.current = null;
     kindPicked.current = !!item;
     setSuggest(null);
+    setMore(!!item && !!(item.memo || item.cost || item.tag || item.end));
     setD(item ? { ...item } : blank(day, order ?? nextOrder(day)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item, day]);
@@ -500,13 +469,22 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, base?.[0], base?.[1]]);
+  // 고른 날짜 칩이 가려져 있으면(날이 많을 때) 보이는 자리로 넘긴다
+  const formEl = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const box = formEl.current?.querySelector<HTMLElement>('.day-chips');
+    const on = box?.querySelector<HTMLElement>('[aria-checked=true]');
+    if (box && on) box.scrollLeft = Math.max(0, on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, d?.id, round]);
   // 메모 칸은 내용에 맞춰 늘어난다
   useLayoutEffect(() => {
     const el = memoEl.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight + 2}px`;
-  }, [d?.memo, round]);
+  }, [d?.memo, round, more]);
   if (!d) return <Modal open={false} title="" onClose={onClose}>{null}</Modal>;
   const set = (patch: Partial<Item>) => setD((cur) => (cur ? { ...cur, ...patch } : cur));
   const days = [...Array.from({ length: plan.days }, (_, i) => i + 1), null] as (number | null)[];
@@ -514,6 +492,8 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
   const anchors = [near, plan.coords, ...(plan.via ?? []).map((v) => v.coords)].filter((x): x is [number, number] => !!x);
   // 기존 통화가 지금 계획 통화와 다르면(계획 통화를 바꾼 뒤) 그것도 고를 수 있게
   const curs = [...new Set(['KRW', planCur, curOf(d.cur)].filter(Boolean))];
+  // 접혀 있어도 무엇이 적혀 있는지 보이게
+  const moreSum = [d.kind !== 'see' ? `${KINDS[d.kind].icon} ${KINDS[d.kind].label}` : '', d.tag ? TAGS[d.tag].label : '', d.end ? `${d.end}까지` : '', d.cost ? fmtMoney(d.cost, curOf(d.cur)) : '', d.memo ? '메모' : ''].filter(Boolean).join(' · ');
 
   /** 저장할 일정으로 다듬는다. 이름이 없으면 null */
   const build = (): Item | null => {
@@ -522,8 +502,10 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
       titleEl.current?.focus();
       return null;
     }
+    // 이름 끝에 "(예약완료)"라고 적었으면 상태로 옮긴다 (상태를 따로 고르지 않았을 때만)
+    const named = !d.tag ? trailTag(d.title.trim()) : { title: d.title.trim() };
     // 새 일정은 저장하는 순간 새 id를 받는다 (직전에 고친 일정의 id가 남아 있으면 안 된다)
-    const out: Item = { ...d, id: item ? item.id : newId(), title: d.title.trim(), en: d.en.trim(), memo: d.memo.trim() };
+    const out: Item = { ...d, id: item ? item.id : newId(), title: named.title, ...(named.tag ? { tag: named.tag } : {}), en: d.en.trim(), memo: d.memo.trim() };
     if (item) {
       if (item.day !== out.day) out.order = nextOrder(out.day);
     } else if (last.current && last.current.day === out.day) {
@@ -536,16 +518,13 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
   };
   /** 이름 칸: 새 일정이면 이름 앞 시각을 시간 칸으로 옮기고(조합 중엔 미룸), 종류를 짐작한다 */
   const onTitle = (v: string, composing: boolean) => {
-    const m = !item && !composing ? v.match(LEAD_TIME) : null;
-    const t = m && hhmm(m[1], m[2]);
-    const en = m && m[3] ? hhmm(m[3], m[4]) : null;
-    const hit = !!(m && t && (!m[3] || en));
-    const title = hit ? m![5] : v;
+    const lead = !item && !composing ? leadTime(v) : null;
+    const title = lead ? lead.title : v;
     // 종류를 직접 고르기 전엔 이름으로 짐작 (먹기·숙소·쇼핑·카페)
     // '이동'은 따로 적지 않는다 (장소 사이 연결 줄이 맡는다): 이동처럼 보이는 이름도 장소로
     const guess = guessKind(title);
     const kind = !kindPicked.current ? { kind: guess && guess !== 'move' ? guess : ('see' as Kind) } : {};
-    if (hit) set({ title, time: t!, ...(en ? { end: en } : {}), ...kind });
+    if (lead) set({ title, time: lead.time, ...(lead.end ? { end: lead.end } : {}), ...kind });
     else set({ title, ...kind });
   };
   const saveNext = async () => {
@@ -556,6 +535,7 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
     last.current = { day: out.day, order: out.order };
     kindPicked.current = false;
     setSuggest(null);
+    setMore(false);
     setD(blank(out.day, out.order + 1));
     setRound((r) => r + 1);
   };
@@ -564,6 +544,7 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
     <Modal open={open} title={item ? '일정 고치기' : '일정 추가'} onClose={onClose} wide>
       <form
         key={round}
+        ref={formEl}
         className="item-form"
         onSubmit={(e) => {
           e.preventDefault();
@@ -587,29 +568,12 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
             onChange={(e) => onTitle(e.target.value, (e.nativeEvent as InputEvent).isComposing)}
             // 한글 조합이 끝나면 그때 이름 앞 시각을 뗀다 (조합 중에 값을 바꾸면 글자가 깨진다)
             onCompositionEnd={(e) => onTitle(e.currentTarget.value, false)}
-            placeholder="예: 후시미 이나리 새벽 등산"
+            placeholder="예: 오후 5시 30분 규탄노레몬"
             autoFocus
             maxLength={80}
           />
-          {!item ? <small className="faint title-hint">시각부터 적으면 시간 칸에 들어가요 · 예: 13:07 점심</small> : null}
+          {!item ? <small className="faint title-hint">시각을 같이 적으면 시간 칸에 들어가요 · 예: 13:07 점심</small> : null}
         </label>
-        <div className="chips kind-chips" role="radiogroup" aria-label="종류">
-          {(Object.keys(KINDS) as Kind[]).filter((k) => k !== 'move' || d.kind === 'move').map((k) => (
-            <button
-              key={k}
-              type="button"
-              className="chip"
-              role="radio"
-              aria-checked={d.kind === k}
-              onClick={() => {
-                kindPicked.current = true;
-                set({ kind: k });
-              }}
-            >
-              {KINDS[k].icon} {KINDS[k].label}
-            </button>
-          ))}
-        </div>
         <div className="lbl">
           언제
           <div className="chips day-chips" role="radiogroup" aria-label="날짜">
@@ -626,7 +590,9 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
               </button>
             ))}
           </div>
-          <TimePick value={d.time} end={d.end || ''} onChange={(t) => set({ time: t })} onEnd={(t) => set({ end: t })} />
+          <div className="time-pick">
+            <HM value={d.time} onChange={(t) => set({ time: t })} label="" none="시간 없음" />
+          </div>
         </div>
         <div className="lbl">
           장소 <span className="faint">(선택)</span>
@@ -652,48 +618,73 @@ export default function ItemModal({ open, plan, item, day, owner, onClose, onSav
             anchors={anchors}
             onChange={(p) => setD((cur) => (cur ? { ...cur, place: p, en: p?.en || cur.en } : cur))}
           />
-          <details className="adv en-adv">
-            <summary>
-              <span>영문 이름</span>
-              <span className="adv-sum mono">{d.en || '장소를 고르면 자동으로'}</span>
-            </summary>
-            <input className="inp" value={d.en} onChange={(e) => set({ en: e.target.value })} placeholder="Fushimi Inari" maxLength={80} aria-label="영문 이름" />
-          </details>
         </div>
-        <div className="grid2">
-          <label className="lbl">
-            예상 비용 <span className="faint">(1인 기준, 선택)</span>
-            <CostField cost={d.cost} cur={d.cur || ''} curs={curs} onChange={(cost, cur) => set({ cost, cur })} />
-          </label>
-          <div className="lbl">
-            상태 <span className="faint">(선택)</span>
-            <div className="chips tag-chips" role="radiogroup" aria-label="상태">
-              {([['', { label: '없음', icon: '' }], ...Object.entries(TAGS)] as [ItemTag, { label: string; icon: string }][]).map(([k, t]) => (
-                <button key={k || 'none'} type="button" className="chip" role="radio" aria-checked={(d.tag || '') === k} onClick={() => set({ tag: k })}>
-                  {t.icon ? <span aria-hidden="true">{t.icon}</span> : null}
-                  {t.label}
+        <details className="more-fields" open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
+          <summary>
+            <span>더 적기</span>
+            <span className="mf-sum faint">{moreSum || '종류 · 끝 시각 · 비용 · 예약 · 메모'}</span>
+          </summary>
+          <div className="mf-body">
+            <div className="chips kind-chips" role="radiogroup" aria-label="종류">
+              {(Object.keys(KINDS) as Kind[]).filter((k) => k !== 'move' || d.kind === 'move').map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className="chip"
+                  role="radio"
+                  aria-checked={d.kind === k}
+                  onClick={() => {
+                    kindPicked.current = true;
+                    set({ kind: k });
+                  }}
+                >
+                  {KINDS[k].icon} {KINDS[k].label}
                 </button>
               ))}
             </div>
+            <div className="lbl">
+              상태
+              <div className="chips tag-chips" role="radiogroup" aria-label="상태">
+                {([['', { label: '없음', icon: '' }], ...Object.entries(TAGS)] as [ItemTag, { label: string; icon: string }][]).map(([k, t]) => (
+                  <button key={k || 'none'} type="button" className="chip" role="radio" aria-checked={(d.tag || '') === k} onClick={() => set({ tag: k })}>
+                    {t.icon ? <span aria-hidden="true">{t.icon}</span> : null}
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid2">
+              <div className="lbl">
+                끝나는 시각
+                <div className="time-pick">
+                  <HM value={d.end || ''} onChange={(t) => set({ end: t })} label="끝 " none="없음" />
+                </div>
+              </div>
+              <label className="lbl">
+                예상 비용 <span className="faint">(1인)</span>
+                <CostField cost={d.cost} cur={d.cur || ''} curs={curs} onChange={(cost, cur) => set({ cost, cur })} />
+              </label>
+            </div>
+            <label className="lbl">
+              메모
+              <textarea
+                ref={memoEl}
+                className="textarea memo-ta"
+                rows={2}
+                value={d.memo}
+                onChange={(e) => set({ memo: e.target.value })}
+                placeholder="예: 새벽 6시 반 출발"
+                maxLength={400}
+              />
+            </label>
+            <label className="lbl">
+              영문 이름 <span className="faint">(장소를 고르면 자동으로)</span>
+              <input className="inp" value={d.en} onChange={(e) => set({ en: e.target.value })} placeholder="Fushimi Inari" maxLength={80} aria-label="영문 이름" />
+            </label>
           </div>
-        </div>
-        <label className="lbl">
-          메모 <span className="faint">(선택)</span>
-          <textarea
-            ref={memoEl}
-            className="textarea memo-ta"
-            rows={2}
-            value={d.memo}
-            onChange={(e) => set({ memo: e.target.value })}
-            placeholder="예: 새벽 6시 반 출발"
-            maxLength={400}
-          />
-        </label>
+        </details>
         {!owner ? <p className="hint">💡 바로 바뀌지 않고 <b>제안 바구니</b>에 담겨요. 다 고친 뒤 한 번에 제안하세요.</p> : null}
         <div className="modal-actions">
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
-            취소
-          </button>
           {canNext ? (
             <button type="button" className="btn btn--ghost save-next" onClick={saveNext} title="Ctrl+Enter">
               {owner ? '저장하고 다음 일정' : '담고 다음 일정'}
