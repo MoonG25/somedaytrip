@@ -4,7 +4,8 @@
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { mountPlanPage } from '@/blog/plan-page.js';
-import { editChecklist, setCheck } from '@/app/actions';
+import { editChecklist, setCheck, updatePlan } from '@/app/actions';
+import { infoOf } from './collab/PrepBoard';
 import type { ChecklistOp } from '@/server/repo';
 import { broadcast, toast } from './collab/util';
 import type { Plan } from '@/lib/types';
@@ -24,6 +25,18 @@ export default function LegacyBlock({ html, plan, owner = false }: { html: strin
           router.refresh();
         } else broadcast(plan.id);
         return r.ok;
+      },
+      // 기장: "다녀왔어요" → 상태를 다녀옴으로 (탑승권에 도착 도장)
+      onArrived: async () => {
+        const r = await updatePlan(plan.id, { ...infoOf(plan), status: 'done' });
+        if (!r.ok) {
+          toast(r.error, '!');
+          return false;
+        }
+        broadcast(plan.id);
+        toast('다녀왔어요. 도착 도장을 찍었어요', '🛬');
+        router.refresh();
+        return true;
       },
       onChecklist: async (op: ChecklistOp) => {
         const r = await editChecklist(plan.id, op);

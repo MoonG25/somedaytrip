@@ -1,19 +1,29 @@
 // 탑승권 카드: 위조방지 무늬, 항로 위를 나는 비행기, 홀로그램, 찢어지는 스텁 (moon.log ui/ticket.js에서 옮김)
 // ticketHTML 등 문자열 함수는 서버에서도 돈다. bindTickets만 브라우저 전용.
 import { esc, fmtDot, fmtWon, clamp, easeOutCubic, reducedMotion, seoulMonth } from './util.js';
-import { STATUS, SCOPE, totalBudget, travelField, daysUntil, flagOf, nights, readiness, guilloche, barcode, ARC_PATH, sceneUrl, ticketKind, viaText } from './plans-lib.js';
+import { STATUS, SCOPE, totalBudget, travelField, daysUntil, tripPhase, flagOf, nights, readiness, guilloche, barcode, ARC_PATH, sceneUrl, ticketKind, viaText } from './plans-lib.js';
 
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 export const planCover = (p) => sceneUrl(p);
 
 export function ddayLabel(p) {
-  if (p.status === 'done') return { big: '✓', small: '다녀왔어요' };
-  const d = daysUntil(p.target);
-  if (d == null) return { big: '∞', small: '시간 나면' };
-  if (d > 0) return { big: `D-${d}`, small: '출발까지' };
-  if (d === 0) return { big: 'D-DAY', small: '오늘 출발!' };
-  return { big: `D+${-d}`, small: '다녀왔나요?' };
+  const t = tripPhase(p);
+  if (t.phase === 'done') return { big: '✓', small: '다녀왔어요' };
+  if (t.phase === 'someday') return { big: '∞', small: '시간 나면' };
+  if (t.phase === 'before') return { big: `D-${t.d}`, small: '출발까지' };
+  if (t.phase === 'during') return { big: `DAY ${t.day}`, small: t.day === 1 ? '오늘 출발!' : `여행 중 · ${t.days}일 중` };
+  return { big: `D+${-daysUntil(p.target)}`, small: '다녀왔나요?' };
+}
+
+/** 탑승권에 찍는 도장: 여행 중이면 출국 도장, 다녀왔으면 도착 도장, 예약만 했으면 예약 도장 */
+function stampHTML(p) {
+  const t = tripPhase(p);
+  if (t.phase === 'done') return `<span class="tk-stamp tk-stamp--arrived" aria-hidden="true">ARRIVED<small>도착 · 다녀옴</small></span>`;
+  if (t.phase === 'during')
+    return `<span class="tk-stamp tk-stamp--trip" aria-hidden="true"><em>DEPARTED</em><b class="mono">${fmtDot(p.target).slice(5)}</b><small>여행 중 · DAY ${String(t.day).padStart(2, '0')}</small></span>`;
+  if (p.status === 'booked') return `<span class="tk-stamp" aria-hidden="true">CONFIRMED<small>예약 완료</small></span>`;
+  return '';
 }
 
 export function monthsStrip(months = [], { big = false } = {}) {
@@ -35,7 +45,8 @@ export function ticketHTML(p, { big = false, fit = null, mine = false, preview =
   const dd = ddayLabel(p);
   const ready = readiness(p);
   const tf = travelField(p);
-  const chip = `${p.sample ? '예시 · ' : ''}${p.scope !== 'abroad' ? `${SCOPE[p.scope].ko} · ` : ''}${st.ko}`;
+  // 여행 중에는 저장된 상태(예약 완료 등) 대신 '여행 중'
+  const chip = `${p.sample ? '예시 · ' : ''}${p.scope !== 'abroad' ? `${SCOPE[p.scope].ko} · ` : ''}${tripPhase(p).phase === 'during' ? '여행 중' : st.ko}`;
   const tk = ticketKind(p);
   const via = viaText(p);
   return `<article class="ticket tone-${p.status}${big ? ' ticket--big' : ''}${mine ? ' is-mine' : ''}" data-slug="${esc(p.id)}"${big ? '' : ' data-reveal'}>
@@ -65,8 +76,7 @@ export function ticketHTML(p, { big = false, fit = null, mine = false, preview =
           <div><dt>예산${(p.travelers || 1) > 1 ? ' · 1인' : ''}</dt><dd class="num">${fmtWon(totalBudget(p))}</dd></div>
           <div><dt>${tf.dt}</dt><dd>${tf.dd}</dd></div>
         </dl>
-        ${p.status === 'booked' ? `<span class="tk-stamp" aria-hidden="true">CONFIRMED<small>예약 완료</small></span>` : ''}
-        ${p.status === 'done' ? `<span class="tk-stamp tk-stamp--arrived" aria-hidden="true">ARRIVED<small>도착 · 다녀옴</small></span>` : ''}
+        ${stampHTML(p)}
       </div>
       <div class="tk-stub">
         <img class="tk-photo" src="${planCover(p)}" alt="" loading="lazy" decoding="async">

@@ -1,0 +1,186 @@
+/* ==========================================================================
+   여행 도장: 여권에 찍히는 출국·도착 도장처럼
+   - 탑승권: 여행 중이면 출국 도장(DEPARTED), 다녀오면 도착 도장(ARRIVED, plans.css)
+   - 계획 머리: 여행 중 패널의 출국 도장
+   - 일정: 지난 날은 '다녀옴', 오늘은 'TODAY'
+   ========================================================================== */
+
+/* 출국 도장 (탑승권 위) */
+.tk-stamp--trip {
+  right: auto;
+  left: 40%;
+  bottom: 92px;
+  gap: 1px;
+  padding: 8px 16px 7px;
+  border: 3px double var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  transform: rotate(-9deg);
+  animation: stamp-trip 0.7s var(--ease-out) 0.35s both;
+}
+.tk-stamp--trip em {
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+}
+.tk-stamp--trip b {
+  font-size: 18px;
+  letter-spacing: 0.06em;
+}
+.tk-stamp--trip small {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+}
+.ticket--big .tk-stamp--trip {
+  bottom: auto;
+  top: 34%;
+  left: 40%;
+}
+.ticket--big .tk-stamp--trip b {
+  font-size: 22px;
+}
+@keyframes stamp-trip {
+  0% {
+    opacity: 0;
+    transform: scale(2.4) rotate(6deg);
+  }
+  60% {
+    opacity: 0.95;
+    transform: scale(0.92) rotate(-11deg);
+  }
+  100% {
+    opacity: 0.8;
+    transform: scale(1) rotate(-9deg);
+  }
+}
+@container (max-width: 540px) {
+  /* 좁은 탑승권: 항로(SEL ··· NRT) 위에 찍는다 (계획 이름을 가리지 않게). 큰 탑승권 규칙보다 앞서게 같은 무게로 */
+  .tk-stamp--trip,
+  .ticket--big .tk-stamp--trip {
+    left: 30%;
+    top: 58px;
+    bottom: auto;
+    padding: 5px 11px 4px;
+  }
+  .tk-stamp--trip b,
+  .ticket--big .tk-stamp--trip b {
+    font-size: 14px;
+  }
+}
+
+/* 계획 머리: 여행 중 */
+.count-trip {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.trip-stamp {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 92px;
+  height: 92px;
+  border: 3px double var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  line-height: 1.15;
+  transform: rotate(-10deg);
+  opacity: 0.85;
+}
+.trip-stamp em {
+  font-style: normal;
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+}
+.trip-stamp b {
+  font-size: 19px;
+}
+.trip-stamp small {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+}
+.count-trip strong {
+  display: block;
+  font-size: 46px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.count-trip strong small {
+  font-size: 20px;
+  color: var(--ink-3);
+}
+.count-trip p {
+  margin-top: 6px;
+  font-size: 14.5px;
+  color: var(--ink-2);
+}
+.plan-count .count-trip + .btn {
+  margin-top: 14px;
+}
+.past-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+}
+
+/* 일정: 날짜 도장 */
+.day-stamp {
+  display: inline-grid;
+  justify-items: center;
+  align-self: center;
+  margin-left: 4px;
+  padding: 2px 8px 1px;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.15;
+  transform: rotate(-6deg);
+  opacity: 0.85;
+}
+.day-stamp small {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.day-stamp.is-done {
+  color: var(--tone-booked);
+}
+.day-stamp.is-today {
+  color: var(--accent);
+  border-style: double;
+  border-width: 3px;
+  animation: stamp-trip 0.7s var(--ease-out) both;
+}
+/* 오늘: 날짜 머리에 표시 */
+.itin-day.is-today > .itin-day-head {
+  border-bottom-color: var(--accent);
+}
+/* 날짜 칩: 지난 날은 체크, 오늘은 강조 */
+.ij-chip.is-done {
+  opacity: 0.6;
+}
+.ij-chip.is-done::after {
+  content: '✓';
+  margin-left: 3px;
+  font-size: 10px;
+  color: var(--tone-booked);
+}
+.ij-chip.is-today {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tk-stamp--trip,
+  .day-stamp.is-today {
+    animation: none;
+  }
+}

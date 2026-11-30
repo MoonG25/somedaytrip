@@ -76,6 +76,22 @@ export function daysUntil(target) {
   return Math.round(dayNum(target) - dayNum(seoulToday()));
 }
 
+/**
+ * 여행 단계 (서울 날짜 기준, 저장하지 않고 날짜로 계산한다)
+ *  - someday: 날짜 없음 · before: 출발 전(d일 남음) · during: 여행 중(day/days일째, 출발일이 1일째)
+ *  - after: 일정이 끝났는데 아직 '다녀옴'으로 바꾸지 않음(since일 지남) · done: 다녀옴
+ */
+export function tripPhase(p) {
+  if (p.status === 'done') return { phase: 'done' };
+  const d = daysUntil(p.target);
+  if (d == null) return { phase: 'someday' };
+  if (d > 0) return { phase: 'before', d };
+  const day = 1 - d;
+  const days = Math.max(1, p.days || 1);
+  if (day <= days) return { phase: 'during', day, days };
+  return { phase: 'after', since: day - days };
+}
+
 /** 국가 코드 → 국기 이모지 */
 export const flagOf = (cc = '') =>
   cc.length === 2 ? String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '🏳️';

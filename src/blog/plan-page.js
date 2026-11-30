@@ -5,7 +5,7 @@
 //  - 예산은 React(BudgetBoard)가 화면에서 바로 고친다. 가기 좋은 달·여행 적금은 뺐다
 import { esc, fmtNum, fmtWon, fmtDot } from './util.js';
 import { renderMarkdown } from './md.js';
-import { STATUS, SCOPE, totalBudget, groupBudget, flight, daysUntil, nights, planCenter, readiness, hasPlace } from './plans-lib.js';
+import { STATUS, SCOPE, totalBudget, groupBudget, flight, daysUntil, tripPhase, nights, planCenter, readiness, hasPlace } from './plans-lib.js';
 import { weatherAt, krwPer, fxLabel, tzOffsetHours, sunAt } from './live.js';
 import { createFlapEngine } from './splitflap.js';
 import { ticketHTML, bindTickets, readyRing } from './ticket.js';
@@ -16,15 +16,23 @@ export function renderPlanHero(p, { owner = false, nowMonth }) {
   const st = STATUS[p.status];
   const d = daysUntil(p.target);
   const ready = readiness(p);
-  const mode = p.status === 'done' ? 'done' : p.target && d >= 0 ? 'count' : p.target ? 'past' : 'someday';
+  const t = tripPhase(p);
+  const mode = { done: 'done', during: 'during', after: 'past', before: 'count', someday: 'someday' }[t.phase];
   let aside = '';
   if (mode === 'done') {
     aside = `<p class="eyebrow">Arrived · 다녀옴</p>
       <div class="count-arrived"><b class="arrived-check" aria-hidden="true">✓</b><div><strong>다녀왔어요</strong><p>${p.target ? fmtDot(p.target) : ''}</p></div></div>`;
+  } else if (mode === 'during') {
+    aside = `<p class="eyebrow">On trip · 여행 중</p>
+      <div class="count-trip">
+        <span class="trip-stamp" aria-hidden="true"><em>DEPARTED</em><b class="mono">${fmtDot(p.target).slice(5)}</b><small>출국</small></span>
+        <div><strong class="h-serif">DAY ${String(t.day).padStart(2, '0')}<small> / ${String(t.days).padStart(2, '0')}</small></strong><p>${t.day === 1 ? '오늘 출발이에요. 좋은 여행 되세요.' : t.day === t.days ? '오늘이 마지막 날이에요.' : `여행 ${t.day}일째예요.`}</p></div>
+      </div>
+      <a class="btn btn--solid btn--sm" href="#day-${t.day}">오늘 일정 보기 ↓</a>`;
   } else if (mode === 'past') {
-    aside = `<p class="eyebrow">Past date · 출발일 지남</p>
-      <div class="count-past"><b class="h-serif">D+${-d}</b><p>출발일(${fmtDot(p.target)})이 지났어요.<br><strong>다녀왔나요?</strong></p></div>
-      ${owner ? `<a class="btn btn--solid btn--sm" href="/p/${esc(p.id)}/edit">상태 바꾸기 · 날짜 미루기</a>` : ''}`;
+    aside = `<p class="eyebrow">Trip over · 일정 끝</p>
+      <div class="count-past"><b class="h-serif">D+${-d}</b><p>일정(${fmtDot(p.target)}부터 ${nights(p.days)})이 끝났어요.<br><strong>다녀왔나요?</strong></p></div>
+      ${owner ? `<div class="past-acts"><button type="button" class="btn btn--solid btn--sm" data-arrived>✓ 다녀왔어요 · 도장 찍기</button><a class="link-u faint" href="/p/${esc(p.id)}/edit">날짜 미루기</a></div>` : ''}`;
   } else if (mode === 'count') {
     aside = `<p class="eyebrow">Countdown · 출발까지</p>
       <div class="count-flaps" role="timer" aria-label="출발까지 ${d}일">
@@ -157,14 +165,34 @@ export function renderPrep(p, { owner = false, editable = true }) {
 }
 
 /** 브라우저에서: 카운트다운 플랩 · 현지 시각 · 날씨 · 환율 · 체크리스트 · 탑승권 */
-export function mountPlanPage(root, p, { owner = false, onCheck, onChecklist, navigate } = {}) {
+export function mountPlanPage(root, p, { owner = false, onCheck, onChecklist, onArrived, navigate } = {}) {
   const cleanups = [];
   let alive = true;
   cleanups.push(bindTickets(root, navigate || (() => {})));
 
+  /* 다녀왔어요: 기장이 누르면 '다녀옴'으로 바꾸고, 새로 그려진 탑승권에 도착 도장이 쾅 찍힌다 */
+  const arrivedBtn = root.querySelector('[data-arrived]');
+  if (arrivedBtn && onArrived) {
+    const go = async () => {
+      arrivedBtn.disabled = true;
+      try {
+        sessionStorage.setItem(`sdt:stamp:${p.id}`, '1');
+      } catch {}
+      if (!(await onArrived())) arrivedBtn.disabled = false;
+    };
+    arrivedBtn.addEventListener('click', go);
+    cleanups.push(() => arrivedBtn.removeEventListener('click', go));
+  }
+  try {
+    if (p.status === 'done' && sessionStorage.getItem(`sdt:stamp:${p.id}`)) {
+      sessionStorage.removeItem(`sdt:stamp:${p.id}`);
+      root.querySelector('.ticket--big')?.classList.add('stamp-in');
+    }
+  } catch {}
+
   /* 카운트다운 플랩 */
   const target = p.target ? new Date(p.target + 'T00:00:00+09:00').getTime() : 0;
-  if (p.status !== 'done' && p.target && daysUntil(p.target) >= 0 && root.querySelector('[data-cf="d"]')) {
+  if (tripPhase(p).phase === 'before' && root.querySelector('[data-cf="d"]')) {
     const engine = createFlapEngine();
     cleanups.push(() => engine.destroy());
     const dayDigits = Math.max(2, String(Math.floor((target - Date.now()) / 86400000)).length);

@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import type { GoMode, Item, Op, Plan, Proposal } from '@/lib/types';
 import { diffItem, describeOps, findConflicts, GO, KINDS, opCounts, pendingGroups, stage, stagedView, TAGS, type Mark, type PendingGroup } from '@/lib/proposals';
 import { curOf, fmtMoney, fmtWithKRW } from '@/lib/money';
-import { optimizeRoute, routeKm } from '@/blog/plans-lib.js';
+import { optimizeRoute, routeKm, tripPhase, type TripPhase } from '@/blog/plans-lib.js';
 import { loadLeaflet, createMap, destroyMap, pinIcon } from '@/blog/leaflet.js';
 import { krwPer } from '@/blog/live.js';
 import { applyDirect, propose } from '@/app/actions';
@@ -137,6 +137,23 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
     };
   }, [curs]);
   const money = (it: Pick<Item, 'cost' | 'cur'>) => (it.cost ? fmtWithKRW(it.cost, it.cur, rates[curOf(it.cur)]) : '');
+
+  /* ---------- 여행 단계: 지난 날은 '다녀옴' 도장, 오늘은 'TODAY' 도장 ---------- */
+  // 날짜는 브라우저에서 계산한다 (서버는 UTC라 새벽에 하루가 어긋난다)
+  const [phase, setPhase] = useState<TripPhase | null>(null);
+  useEffect(() => {
+    const now = () => setPhase(tripPhase(plan));
+    now();
+    // 자정을 넘겨도 맞게 가끔 다시 본다
+    const t = setInterval(now, 60_000);
+    return () => clearInterval(t);
+  }, [plan]);
+  const stampOf = (day: number | null): 'done' | 'today' | null => {
+    if (day == null || !phase) return null;
+    if (phase.phase === 'done' || phase.phase === 'after') return 'done';
+    if (phase.phase === 'during') return day < phase.day ? 'done' : day === phase.day ? 'today' : null;
+    return null;
+  };
 
   /* ---------- 날짜 접기 ---------- */
   const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -634,7 +651,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                   <button
                     key={dayKey(d)}
                     type="button"
-                    className={`ij-chip${closed.has(dayKey(d)) ? '' : ' is-open'}`}
+                    className={`ij-chip${closed.has(dayKey(d)) ? '' : ' is-open'}${stampOf(d) ? ` is-${stampOf(d)}` : ''}`}
                     style={{ '--dc': dayColor(d) } as React.CSSProperties}
                     onClick={() => goDay(d)}
                     aria-label={`${dl.code} ${dl.text}로 가기${n ? ` · ${n}곳` : ''}`}
@@ -666,12 +683,23 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
             const liveList = list.filter((r) => r.mark !== 'remove');
             const isClosed = closed.has(dayKey(day));
             const bodyId = `day-body-${dayKey(day)}`;
+            const stamp = stampOf(day);
+            const md = day != null && plan.target ? new Date(Date.parse(plan.target) + (day - 1) * 86_400_000).toISOString().slice(5, 10).replace('-', '.') : '';
             return (
-              <div key={dayKey(day)} id={`day-${dayKey(day)}`} className={`itin-day${day == null ? ' cand' : ''}${isClosed ? ' is-closed' : ''}`} style={{ '--dc': dayColor(day) } as React.CSSProperties}>
+              <div key={dayKey(day)} id={`day-${dayKey(day)}`} className={`itin-day${day == null ? ' cand' : ''}${isClosed ? ' is-closed' : ''}${stamp ? ` is-${stamp}` : ''}`} style={{ '--dc': dayColor(day) } as React.CSSProperties}>
                 <h3 className="itin-day-head">
                   <button type="button" className="itin-fold" aria-expanded={!isClosed} aria-controls={bodyId} onClick={() => toggleDay(day)}>
                     <span className="mono">{dl.code}</span>
                     <b>{dl.text}</b>
+                    {stamp === 'done' ? (
+                      <span className="day-stamp is-done">
+                        다녀옴<small className="mono">{md}</small>
+                      </span>
+                    ) : stamp === 'today' ? (
+                      <span className="day-stamp is-today">
+                        TODAY<small>여행 중</small>
+                      </span>
+                    ) : null}
                     <small className="faint">
                       {liveList.length ? `${liveList.length}곳` : ''}
                     </small>
