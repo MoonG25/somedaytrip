@@ -15,7 +15,7 @@ const coord = (lat: unknown, lng: unknown): [number, number] | null => {
   return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [+a.toFixed(5), +b.toFixed(5)] : null;
 };
 
-export const STATUSES = ['booked', 'preparing', 'planning', 'dream', 'done'] as const satisfies readonly Status[];
+export const STATUSES = ['booked', 'preparing', 'planning', 'dream', 'done', 'skipped'] as const satisfies readonly Status[];
 export const SCOPES = ['abroad', 'domestic', 'local'] as const satisfies readonly Scope[];
 export const KIND_KEYS = ['see', 'eat', 'cafe', 'shop', 'move', 'stay', 'etc'] as const satisfies readonly Kind[];
 

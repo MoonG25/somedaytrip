@@ -1,7 +1,7 @@
 // 떠날 곳 (홈): 출발 전광판 · "시간 났다!" · 골라줘 · 탑승권 그리드 (moon.log pages/plans.js에서 옮김)
 // renderPlansPage는 서버에서도 돈다(검색엔진이 읽는 HTML). mountPlansPage는 브라우저에서 움직임을 붙인다.
 import { html, esc, fmtWon, reducedMotion, seoulMonth } from './util.js';
-import { sortPlans, STATUS, totalBudget, fitScore, daysUntil, nights } from './plans-lib.js';
+import { sortPlans, STATUS, totalBudget, fitScore, daysUntil, tripPhase, shownStatus, nights } from './plans-lib.js';
 import { createFlapEngine, createBoard } from './splitflap.js';
 import { ticketHTML, bindTickets } from './ticket.js';
 import { bindTilt } from './enhance.js';
@@ -22,15 +22,15 @@ const SORTS = { status: '상태순', soon: '출발 빠른 순', priority: '우�
 const rowOf = (p) => ({
   id: p.id,
   href: p.href,
-  tone: p.status,
-  label: `${p.place}, ${STATUS[p.status].ko}${p.target ? `, ${p.target} 출발` : ''}`,
+  tone: shownStatus(p),
+  label: `${p.place}, ${STATUS[shownStatus(p)].ko}${p.target ? `, ${p.target} 출발` : ''}`,
   cells: {
     gate: String(p.priority ?? 0).padStart(2, '0'),
     when: p.target ? p.target.slice(2, 7).replace('-', '.') : '언젠가',
     dest: (p.placeEn || p.place).toUpperCase().slice(0, 13),
     code: (p.iata || (p.scope === 'local' ? 'LCL' : p.scope === 'domestic' ? 'DOM' : '---')).toUpperCase(),
     days: `${p.days}일`,
-    status: STATUS[p.status].flap,
+    status: STATUS[shownStatus(p)].flap,
   },
 });
 
@@ -48,11 +48,12 @@ const staticBoard = (rows) => `
 
 export function renderPlansPage({ list, mine = [], sort = 'status', status = 'all', open = {} }) {
   const sorted = sortPlans(list, sort);
-  const counts = Object.fromEntries(Object.keys(STATUS).map((k) => [k, sorted.filter((p) => p.status === k).length]));
-  const next = sorted.filter((p) => p.status !== 'done' && p.target && daysUntil(p.target) >= 0).sort((a, b) => a.target.localeCompare(b.target))[0];
+  const counts = Object.fromEntries(Object.keys(STATUS).map((k) => [k, sorted.filter((p) => shownStatus(p) === k).length]));
+  const next = sorted.filter((p) => tripPhase(p).phase === 'before').sort((a, b) => a.target.localeCompare(b.target))[0];
   const month = seoulMonth();
   const mineSet = new Set(mine);
-  const departing = sorted.filter((p) => p.status !== 'done');
+  // 전광판: 다녀왔거나 안 간 여행은 빼고
+  const departing = sorted.filter((p) => !['done', 'skipped'].includes(tripPhase(p).phase));
   // 계획이 하나도 없으면(첫 방문) 빈 전광판·0 숫자 대신 첫 탑승권 안내. 요소는 남겨 두고 숨긴다 (움직임 코드가 찾는다)
   const empty = !list.length;
   return html`
@@ -166,8 +167,8 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
   /* 전광판: 서버가 그린 정적 글자를 플랩 엔진으로 바꾼다 */
   const engine = createFlapEngine();
   cleanups.push(() => engine.destroy());
-  const visible = () => all.filter((p) => (status === 'all' || p.status === status) && (!onlyMine || mineSet.has(p.id)));
-  const departing = (rows) => rows.filter((p) => p.status !== 'done');
+  const visible = () => all.filter((p) => (status === 'all' || shownStatus(p) === status) && (!onlyMine || mineSet.has(p.id)));
+  const departing = (rows) => rows.filter((p) => !['done', 'skipped'].includes(tripPhase(p).phase));
   const board = createBoard(root.querySelector('.board-body'), { columns: COLUMNS, rows: Math.max(6, Math.min(12, departing(all).length)), engine });
   cleanups.push(() => board.destroy());
   const clock = engine.line(root.querySelector('.board-clock-flaps'), 5, 'digits');
@@ -388,7 +389,7 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
   try {
     const seen = new Set(JSON.parse(localStorage.getItem('sdt:arrivedSeen') || '[]'));
     all
-      .filter((p) => p.status === 'done' && !seen.has(p.id))
+      .filter((p) => tripPhase(p).phase === 'done' && !seen.has(p.id))
       .forEach((p) => {
         tickets.querySelector(`.ticket[data-slug="${CSS.escape(p.id)}"]`)?.classList.add('stamp-in');
         seen.add(p.id);

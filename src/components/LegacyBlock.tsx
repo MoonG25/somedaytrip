@@ -26,15 +26,16 @@ export default function LegacyBlock({ html, plan, owner = false }: { html: strin
         } else broadcast(plan.id);
         return r.ok;
       },
-      // 기장: "다녀왔어요" → 상태를 다녀옴으로 (탑승권에 도착 도장)
-      onArrived: async () => {
-        const r = await updatePlan(plan.id, { ...infoOf(plan), status: 'done' });
+      // 기장: 다녀옴 ↔ 안 감 (일정이 지나면 저절로 다녀옴으로 보이고, 안 갔으면 바꾼다)
+      onStatus: async (status: string) => {
+        if (status !== 'done' && status !== 'skipped') return false;
+        const r = await updatePlan(plan.id, { ...infoOf(plan), status });
         if (!r.ok) {
           toast(r.error, '!');
           return false;
         }
         broadcast(plan.id);
-        toast('다녀왔어요. 도착 도장을 찍었어요', '🛬');
+        toast(status === 'done' ? '다녀왔어요. 도착 도장을 찍었어요' : '안 간 여행으로 바꿨어요', status === 'done' ? '🛬' : '·');
         router.refresh();
         return true;
       },

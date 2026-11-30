@@ -170,7 +170,7 @@ export function renderComposer({ mode = 'new', copiedCount = 0, account = null }
         <div class="field-block">
           ${lbl('어디까지 준비했나요?', quick ? '항공·숙소를 이미 예약했다면 예약 완료' : '')}
           <div class="segmented status-seg" role="radiogroup" aria-label="준비 상태">
-            ${['planning', 'preparing', 'booked', ...(editing ? ['done'] : [])].map((k) => `<button type="button" role="radio" aria-checked="false" data-status="${k}">${STATUS[k].ko}</button>`).join('')}
+            ${['planning', 'preparing', 'booked', ...(editing ? ['done', 'skipped'] : [])].map((k) => `<button type="button" role="radio" aria-checked="false" data-status="${k}">${STATUS[k].ko}</button>`).join('')}
             <span class="seg-indicator"></span>
           </div>
         </div>
@@ -942,7 +942,7 @@ export function mountComposer(root, { mode = 'new', initial = null, onSubmit, ac
     root.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== m));
     if (m === 'someday') {
       d.target = null;
-      if (d.status !== 'done') d.status = 'dream';
+      if (d.status !== 'done' && d.status !== 'skipped') d.status = 'dream';
     } else {
       if (d.status === 'dream') d.status = 'planning';
       requestAnimationFrame(segSync);

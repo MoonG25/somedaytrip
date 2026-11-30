@@ -5,7 +5,7 @@ import { cache } from 'react';
 import { repo, users } from '@/server';
 import { accountOwns, authorIds, currentUser, isOwner } from '@/server/auth';
 import { sha256 } from '@/server/secret';
-import { toView, STATUS, totalBudget, nights } from '@/blog/plans-lib.js';
+import { toView, STATUS, totalBudget, nights, tripPhase, shownStatus } from '@/blog/plans-lib.js';
 import { renderPlanHero, renderPlanStory, renderPrep } from '@/blog/plan-page.js';
 import { seoulMonth } from '@/blog/util.js';
 import LegacyBlock from '@/components/LegacyBlock';
@@ -72,9 +72,9 @@ export default async function PlanPage({ params }: Props) {
   const open = b.proposals.filter((x) => x.status === 'open');
   const done = b.proposals.filter((x) => x.status !== 'open');
   // 사진첩: 출발일(서울 기준)이 되면 열린다. 다녀온 여행이나 이미 사진이 있으면 늘
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(Date.now());
   const shots = (await photoDb().list(id)).map((r) => toPhoto(r, me));
-  const albumOpen = shots.length > 0 || b.plan.status === 'done' || (!!b.plan.target && b.plan.target <= today);
+  const phase = tripPhase(b.plan).phase;
+  const albumOpen = shots.length > 0 || phase === 'during' || phase === 'done';
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -170,7 +170,7 @@ export default async function PlanPage({ params }: Props) {
             같이 가는 사람에게 <em>링크</em>를
           </h2>
           <p className="muted">
-            링크를 받은 친구는 가 볼 곳을 더하거나 시간을 바꾸자고 <b>제안</b>할 수 있어요. 반영은 비밀번호를 아는 기장이 골라서 해요. 상태: {STATUS[p.status].ko}.
+            링크를 받은 친구는 가 볼 곳을 더하거나 시간을 바꾸자고 <b>제안</b>할 수 있어요. 반영은 비밀번호를 아는 기장이 골라서 해요. 상태: {STATUS[shownStatus(p)].ko}.
           </p>
         </div>
         <a className="btn btn--solid" href="#itinerary">

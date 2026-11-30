@@ -1,7 +1,7 @@
 // 탑승권 카드: 위조방지 무늬, 항로 위를 나는 비행기, 홀로그램, 찢어지는 스텁 (moon.log ui/ticket.js에서 옮김)
 // ticketHTML 등 문자열 함수는 서버에서도 돈다. bindTickets만 브라우저 전용.
 import { esc, fmtDot, fmtWon, clamp, easeOutCubic, reducedMotion, seoulMonth } from './util.js';
-import { STATUS, SCOPE, totalBudget, travelField, daysUntil, tripPhase, flagOf, nights, readiness, guilloche, barcode, ARC_PATH, sceneUrl, ticketKind, viaText } from './plans-lib.js';
+import { STATUS, SCOPE, totalBudget, travelField, daysUntil, tripPhase, shownStatus, flagOf, nights, readiness, guilloche, barcode, ARC_PATH, sceneUrl, ticketKind, viaText } from './plans-lib.js';
 
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -10,16 +10,17 @@ export const planCover = (p) => sceneUrl(p);
 export function ddayLabel(p) {
   const t = tripPhase(p);
   if (t.phase === 'done') return { big: '✓', small: '다녀왔어요' };
+  if (t.phase === 'skipped') return { big: '—', small: '안 갔어요' };
   if (t.phase === 'someday') return { big: '∞', small: '시간 나면' };
   if (t.phase === 'before') return { big: `D-${t.d}`, small: '출발까지' };
-  if (t.phase === 'during') return { big: `DAY ${t.day}`, small: t.day === 1 ? '오늘 출발!' : `여행 중 · ${t.days}일 중` };
-  return { big: `D+${-daysUntil(p.target)}`, small: '다녀왔나요?' };
+  return { big: `DAY ${t.day}`, small: t.day === 1 ? '오늘 출발!' : `여행 중 · ${t.days}일 중` };
 }
 
 /** 탑승권에 찍는 도장: 여행 중이면 출국 도장, 다녀왔으면 도착 도장, 예약만 했으면 예약 도장 */
 function stampHTML(p) {
   const t = tripPhase(p);
   if (t.phase === 'done') return `<span class="tk-stamp tk-stamp--arrived" aria-hidden="true">ARRIVED<small>도착 · 다녀옴</small></span>`;
+  if (t.phase === 'skipped') return `<span class="tk-stamp tk-stamp--skipped" aria-hidden="true">CANCELED<small>안 감</small></span>`;
   if (t.phase === 'during')
     return `<span class="tk-stamp tk-stamp--trip" aria-hidden="true"><em>DEPARTED</em><b class="mono">${fmtDot(p.target).slice(5)}</b><small>여행 중 · DAY ${String(t.day).padStart(2, '0')}</small></span>`;
   if (p.status === 'booked') return `<span class="tk-stamp" aria-hidden="true">CONFIRMED<small>예약 완료</small></span>`;
@@ -41,16 +42,19 @@ export function readyRing(pct, size = 44) {
 
 
 export function ticketHTML(p, { big = false, fit = null, mine = false, preview = false, open = 0 } = {}) {
-  const st = STATUS[p.status] || STATUS.dream;
+  // 일정이 다 지났으면 저장된 상태와 상관없이 다녀옴으로 보인다
+  const shown = shownStatus(p);
+  const st = STATUS[shown] || STATUS.dream;
   const dd = ddayLabel(p);
+  const stamp = stampHTML(p);
   const ready = readiness(p);
   const tf = travelField(p);
   // 여행 중에는 저장된 상태(예약 완료 등) 대신 '여행 중'
   const chip = `${p.sample ? '예시 · ' : ''}${p.scope !== 'abroad' ? `${SCOPE[p.scope].ko} · ` : ''}${tripPhase(p).phase === 'during' ? '여행 중' : st.ko}`;
   const tk = ticketKind(p);
   const via = viaText(p);
-  return `<article class="ticket tone-${p.status}${big ? ' ticket--big' : ''}${mine ? ' is-mine' : ''}" data-slug="${esc(p.id)}"${big ? '' : ' data-reveal'}>
-    <a ${preview ? 'tabindex="-1" aria-hidden="true"' : `href="${esc(p.href)}"`} class="ticket-link" data-tilt="6" data-cursor="${big || preview ? '' : p.status === 'done' ? '추억' : '탑승'}" aria-label="${esc(p.title)} 계획 보기${p.status === 'done' ? ' (다녀옴)' : ''}">
+  return `<article class="ticket tone-${shown}${big ? ' ticket--big' : ''}${mine ? ' is-mine' : ''}" data-slug="${esc(p.id)}"${big ? '' : ' data-reveal'}>
+    <a ${preview ? 'tabindex="-1" aria-hidden="true"' : `href="${esc(p.href)}"`} class="ticket-link" data-tilt="6" data-cursor="${big || preview ? '' : shown === 'done' ? '추억' : '탑승'}" aria-label="${esc(p.title)} 계획 보기${shown === 'done' ? ' (다녀옴)' : shown === 'skipped' ? ' (안 감)' : ''}">
       <div class="tk-main">
         ${guilloche(p.id)}
         <header class="tk-head">
@@ -69,14 +73,14 @@ export function ticketHTML(p, { big = false, fit = null, mine = false, preview =
           <div class="tk-port to"><b>${esc(tk.to)}</b><span>${esc(p.place)}</span></div>
           ${via ? `<p class="tk-via" title="${esc(via)}"><em>via</em> ${esc(via)}</p>` : ''}
         </div>
-        <${big ? 'h1' : 'h3'} class="tk-title"><span class="tk-flag" aria-hidden="true">${p.scope === 'abroad' || p.countryCode ? flagOf(p.countryCode) : SCOPE[p.scope].icon}</span>${esc(p.title)}</${big ? 'h1' : 'h3'}>
+        <${big ? 'h1' : 'h3'} class="tk-title"><span class="tk-flag" aria-hidden="true">${p.scope === 'abroad' || p.countryCode ? flagOf(p.countryCode) : SCOPE[p.scope].icon}</span><span class="tk-name">${esc(p.title)}</span>${big ? '' : stamp}</${big ? 'h1' : 'h3'}>
         <dl class="tk-fields">
           <div><dt>출발</dt><dd>${p.target ? fmtDot(p.target) : '언젠가'}</dd></div>
           <div><dt>기간${(p.travelers || 1) > 1 ? ` · ${p.travelers}명` : ''}</dt><dd>${nights(p.days)}</dd></div>
           <div><dt>예산${(p.travelers || 1) > 1 ? ' · 1인' : ''}</dt><dd class="num">${fmtWon(totalBudget(p))}</dd></div>
           <div><dt>${tf.dt}</dt><dd>${tf.dd}</dd></div>
         </dl>
-        ${stampHTML(p)}
+        ${big ? stamp : ''}
       </div>
       <div class="tk-stub">
         <img class="tk-photo" src="${planCover(p)}" alt="" loading="lazy" decoding="async">

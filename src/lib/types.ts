@@ -2,7 +2,7 @@
 // "가 볼 곳"은 여러 사람이 제안·수락으로 고치는 일정(Item)으로 바꿨다.
 // 2단계 Supabase 테이블(plans, plan_items, proposals, plan_history, plan_secrets)과 1:1.
 
-export type Status = 'booked' | 'preparing' | 'planning' | 'dream' | 'done';
+export type Status = 'booked' | 'preparing' | 'planning' | 'dream' | 'done' | 'skipped';
 export type Scope = 'abroad' | 'domestic' | 'local';
 export type Visibility = 'link' | 'public';
 export type Kind = 'see' | 'eat' | 'cafe' | 'shop' | 'move' | 'stay' | 'etc';

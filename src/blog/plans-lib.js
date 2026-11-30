@@ -13,6 +13,7 @@ export const STATUS = {
   planning: { ko: '계획 중', en: 'PLANNING', flap: '계획중', order: 2 },
   dream: { ko: '언젠가', en: 'SOMEDAY', flap: '언젠가', order: 3 },
   done: { ko: '다녀옴', en: 'ARRIVED', flap: '도착', order: 4 },
+  skipped: { ko: '안 감', en: 'CANCELED', flap: '안감', order: 5 },
 };
 
 export const SCOPE = {
@@ -79,18 +80,23 @@ export function daysUntil(target) {
 /**
  * 여행 단계 (서울 날짜 기준, 저장하지 않고 날짜로 계산한다)
  *  - someday: 날짜 없음 · before: 출발 전(d일 남음) · during: 여행 중(day/days일째, 출발일이 1일째)
- *  - after: 일정이 끝났는데 아직 '다녀옴'으로 바꾸지 않음(since일 지남) · done: 다녀옴
+ *  - done: 다녀옴. 기장이 바꾼 것(auto: false)이거나, 일정 기간이 다 지나서 저절로(auto: true)
+ *  - skipped: 기장이 '안 갔어요'로 바꿈 (날짜가 지나도 다녀옴으로 보지 않는다)
  */
 export function tripPhase(p) {
-  if (p.status === 'done') return { phase: 'done' };
+  if (p.status === 'skipped') return { phase: 'skipped' };
+  if (p.status === 'done') return { phase: 'done', auto: false };
   const d = daysUntil(p.target);
   if (d == null) return { phase: 'someday' };
   if (d > 0) return { phase: 'before', d };
   const day = 1 - d;
   const days = Math.max(1, p.days || 1);
   if (day <= days) return { phase: 'during', day, days };
-  return { phase: 'after', since: day - days };
+  return { phase: 'done', auto: true };
 }
+
+/** 보여 줄 상태: 일정이 다 지났으면 저장된 상태(예약 완료 등)와 상관없이 '다녀옴' */
+export const shownStatus = (p) => (tripPhase(p).phase === 'done' ? 'done' : p.status);
 
 /** 국가 코드 → 국기 이모지 */
 export const flagOf = (cc = '') =>
@@ -101,7 +107,7 @@ export const nights = (d) => (d > 1 ? `${d - 1}박 ${d}일` : '당일');
 export function sortPlans(list, mode = 'status') {
   const when = (p) => p.target || '9999';
   const by = {
-    status: (a, b) => STATUS[a.status].order - STATUS[b.status].order || when(a).localeCompare(when(b)) || (a.priority ?? 99) - (b.priority ?? 99),
+    status: (a, b) => STATUS[shownStatus(a)].order - STATUS[shownStatus(b)].order || when(a).localeCompare(when(b)) || (a.priority ?? 99) - (b.priority ?? 99),
     priority: (a, b) => (a.priority ?? 99) - (b.priority ?? 99),
     soon: (a, b) => when(a).localeCompare(when(b)) || (a.priority ?? 99) - (b.priority ?? 99),
     budget: (a, b) => totalBudget(a) - totalBudget(b),

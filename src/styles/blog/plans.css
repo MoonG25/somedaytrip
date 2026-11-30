@@ -10,6 +10,7 @@
   --tone-planning: var(--accent);
   --tone-dream: #4a6fd1;
   --tone-done: #8d7650;
+  --tone-skipped: #8a8a93;
   --over: #c2410c;
   --under: #2e9e58;
   --board: #0d0e10;
@@ -22,6 +23,7 @@
   --tone-preparing: #ffc857;
   --tone-dream: #8fb3ff;
   --tone-done: #cfb486;
+  --tone-skipped: #9d9da8;
   --over: #ff8a5c;
   --under: #6fe09a;
   --board: #08090b;
@@ -31,6 +33,7 @@
 .tone-planning { --tone: var(--tone-planning); }
 .tone-dream { --tone: var(--tone-dream); }
 .tone-done { --tone: var(--tone-done); }
+.tone-skipped { --tone: var(--tone-skipped); }
 
 ::view-transition-group(ticket) {
   animation-duration: 0.65s;

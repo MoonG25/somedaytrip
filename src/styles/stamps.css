@@ -184,3 +184,62 @@
     animation: none;
   }
 }
+
+/* 안 감: 회색 도장 */
+.tk-stamp--skipped {
+  color: var(--tone-skipped);
+  border-color: var(--tone-skipped);
+}
+.count-arrived.is-skipped .arrived-check {
+  border-color: var(--tone-skipped);
+  color: var(--tone-skipped);
+}
+
+/* 목록의 작은 탑승권: 도장은 이름 줄 오른쪽에 (도착지 이름·경유 도시를 덮지 않게).
+   큰 탑승권(계획 화면)은 항로 위에 그대로 */
+.ticket:not(.ticket--big) .tk-title .tk-stamp {
+  position: static;
+  flex: none;
+  margin-left: auto;
+  padding: 3px 9px 2px;
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  border-width: 3px;
+  transform: rotate(-7deg);
+}
+.ticket:not(.ticket--big) .tk-title .tk-stamp small {
+  font-size: 8.5px;
+}
+.ticket:not(.ticket--big) .tk-title .tk-stamp--arrived {
+  transform: rotate(6deg);
+}
+.ticket:not(.ticket--big) .tk-title .tk-stamp--trip {
+  padding: 4px 10px 3px;
+}
+.ticket:not(.ticket--big) .tk-title .tk-stamp--trip b {
+  font-size: 13px;
+}
+.ticket.stamp-in:not(.ticket--big) .tk-title .tk-stamp--arrived {
+  animation: stamp-in-small 0.7s var(--ease-out) 0.45s both;
+}
+@keyframes stamp-in-small {
+  0% {
+    opacity: 0;
+    transform: scale(2.6) rotate(-14deg);
+  }
+  60% {
+    opacity: 0.95;
+    transform: scale(0.9) rotate(9deg);
+  }
+  100% {
+    opacity: 0.78;
+    transform: scale(1) rotate(6deg);
+  }
+}
+.tk-name {
+  min-width: 0;
+}
+/* 목록에서 옆 탑승권이 더 길면(경유 도시 줄 등) 같은 높이로 늘어난다 (그림자 판만 길어져 흰 띠가 생기지 않게) */
+.tickets > .ticket {
+  display: grid;
+}

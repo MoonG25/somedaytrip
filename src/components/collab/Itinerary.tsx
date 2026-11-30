@@ -150,7 +150,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
   }, [plan]);
   const stampOf = (day: number | null): 'done' | 'today' | null => {
     if (day == null || !phase) return null;
-    if (phase.phase === 'done' || phase.phase === 'after') return 'done';
+    if (phase.phase === 'done') return 'done';
     if (phase.phase === 'during') return day < phase.day ? 'done' : day === phase.day ? 'today' : null;
     return null;
   };

@@ -17,11 +17,16 @@ export function renderPlanHero(p, { owner = false, nowMonth }) {
   const d = daysUntil(p.target);
   const ready = readiness(p);
   const t = tripPhase(p);
-  const mode = { done: 'done', during: 'during', after: 'past', before: 'count', someday: 'someday' }[t.phase];
+  const mode = { done: 'done', skipped: 'skipped', during: 'during', before: 'count', someday: 'someday' }[t.phase];
   let aside = '';
   if (mode === 'done') {
     aside = `<p class="eyebrow">Arrived · 다녀옴</p>
-      <div class="count-arrived"><b class="arrived-check" aria-hidden="true">✓</b><div><strong>다녀왔어요</strong><p>${p.target ? fmtDot(p.target) : ''}</p></div></div>`;
+      <div class="count-arrived"><b class="arrived-check" aria-hidden="true">✓</b><div><strong>다녀왔어요</strong><p>${p.target ? `${fmtDot(p.target)} · ${nights(p.days)}` : ''}</p></div></div>
+      ${owner ? `<div class="past-acts"><button type="button" class="link-u faint" data-set-status="skipped">안 갔어요</button></div>` : ''}`;
+  } else if (mode === 'skipped') {
+    aside = `<p class="eyebrow">Canceled · 안 감</p>
+      <div class="count-arrived is-skipped"><b class="arrived-check" aria-hidden="true">—</b><div><strong>안 갔어요</strong><p>${p.target ? `${fmtDot(p.target)} · ${nights(p.days)}` : ''}</p></div></div>
+      ${owner ? `<div class="past-acts"><button type="button" class="btn btn--sm" data-set-status="done">✓ 다녀왔어요로 바꾸기</button><a class="link-u faint" href="/p/${esc(p.id)}/edit">날짜 다시 잡기</a></div>` : ''}`;
   } else if (mode === 'during') {
     aside = `<p class="eyebrow">On trip · 여행 중</p>
       <div class="count-trip">
@@ -29,10 +34,6 @@ export function renderPlanHero(p, { owner = false, nowMonth }) {
         <div><strong class="h-serif">DAY ${String(t.day).padStart(2, '0')}<small> / ${String(t.days).padStart(2, '0')}</small></strong><p>${t.day === 1 ? '오늘 출발이에요. 좋은 여행 되세요.' : t.day === t.days ? '오늘이 마지막 날이에요.' : `여행 ${t.day}일째예요.`}</p></div>
       </div>
       <a class="btn btn--solid btn--sm" href="#day-${t.day}">오늘 일정 보기 ↓</a>`;
-  } else if (mode === 'past') {
-    aside = `<p class="eyebrow">Trip over · 일정 끝</p>
-      <div class="count-past"><b class="h-serif">D+${-d}</b><p>일정(${fmtDot(p.target)}부터 ${nights(p.days)})이 끝났어요.<br><strong>다녀왔나요?</strong></p></div>
-      ${owner ? `<div class="past-acts"><button type="button" class="btn btn--solid btn--sm" data-arrived>✓ 다녀왔어요 · 도장 찍기</button><a class="link-u faint" href="/p/${esc(p.id)}/edit">날짜 미루기</a></div>` : ''}`;
   } else if (mode === 'count') {
     aside = `<p class="eyebrow">Countdown · 출발까지</p>
       <div class="count-flaps" role="timer" aria-label="출발까지 ${d}일">
@@ -165,28 +166,34 @@ export function renderPrep(p, { owner = false, editable = true }) {
 }
 
 /** 브라우저에서: 카운트다운 플랩 · 현지 시각 · 날씨 · 환율 · 체크리스트 · 탑승권 */
-export function mountPlanPage(root, p, { owner = false, onCheck, onChecklist, onArrived, navigate } = {}) {
+export function mountPlanPage(root, p, { owner = false, onCheck, onChecklist, onStatus, navigate } = {}) {
   const cleanups = [];
   let alive = true;
   cleanups.push(bindTickets(root, navigate || (() => {})));
 
-  /* 다녀왔어요: 기장이 누르면 '다녀옴'으로 바꾸고, 새로 그려진 탑승권에 도착 도장이 쾅 찍힌다 */
-  const arrivedBtn = root.querySelector('[data-arrived]');
-  if (arrivedBtn && onArrived) {
+  /* 기장: '안 갔어요' ↔ '다녀왔어요'. 다녀옴으로 바꾸면 새로 그려진 탑승권에 도착 도장이 쾅 찍힌다 */
+  for (const btn of root.querySelectorAll('[data-set-status]')) {
+    if (!onStatus) continue;
     const go = async () => {
-      arrivedBtn.disabled = true;
+      const to = btn.dataset.setStatus;
+      if (to === 'skipped' && !confirm('이 여행은 안 간 것으로 할까요? 나중에 다시 바꿀 수 있어요.')) return;
+      btn.disabled = true;
       try {
-        sessionStorage.setItem(`sdt:stamp:${p.id}`, '1');
+        if (to === 'done') sessionStorage.setItem(`sdt:stamp:${p.id}`, '1');
       } catch {}
-      if (!(await onArrived())) arrivedBtn.disabled = false;
+      if (!(await onStatus(to))) btn.disabled = false;
     };
-    arrivedBtn.addEventListener('click', go);
-    cleanups.push(() => arrivedBtn.removeEventListener('click', go));
+    btn.addEventListener('click', go);
+    cleanups.push(() => btn.removeEventListener('click', go));
   }
+  // 도착 도장: 방금 다녀옴으로 바꿨거나, 다녀온 여행을 이 브라우저에서 처음 볼 때 한 번
   try {
-    if (p.status === 'done' && sessionStorage.getItem(`sdt:stamp:${p.id}`)) {
+    if (tripPhase(p).phase === 'done') {
+      const seen = new Set(JSON.parse(localStorage.getItem('sdt:arrivedSeen') || '[]'));
+      if (sessionStorage.getItem(`sdt:stamp:${p.id}`) || !seen.has(p.id)) root.querySelector('.ticket--big')?.classList.add('stamp-in');
       sessionStorage.removeItem(`sdt:stamp:${p.id}`);
-      root.querySelector('.ticket--big')?.classList.add('stamp-in');
+      seen.add(p.id);
+      localStorage.setItem('sdt:arrivedSeen', JSON.stringify([...seen]));
     }
   } catch {}
 

@@ -22,5 +22,6 @@ export function ticketKind(p: any): { brand: string; from: [string, string]; to:
 export const TRAIN: string;
 export const WALK: string;
 export function viaText(p: { via?: { name: string }[] }): string;
-export type TripPhase = { phase: 'someday' } | { phase: 'before'; d: number } | { phase: 'during'; day: number; days: number } | { phase: 'after'; since: number } | { phase: 'done' };
+export type TripPhase = { phase: 'someday' } | { phase: 'before'; d: number } | { phase: 'during'; day: number; days: number } | { phase: 'done'; auto: boolean } | { phase: 'skipped' };
 export function tripPhase(p: { status: string; target: string | null; days?: number }): TripPhase;
+export function shownStatus(p: { status: Plan['status']; target: string | null; days?: number }): Plan['status'];

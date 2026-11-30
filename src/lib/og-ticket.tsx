@@ -4,7 +4,7 @@
 //  - 절취선 위·아래 반원 홈은 바탕색 원을 덮어서 만든다.
 import { ImageResponse } from 'next/og';
 import { sceneSvg } from '@/blog/art.js';
-import { ARC_PATH, STATUS, SCOPE, barcode, flagOf, guillocheSvg, nights, readiness, ticketKind, totalBudget, travelField, viaText } from '@/blog/plans-lib.js';
+import { ARC_PATH, STATUS, SCOPE, barcode, flagOf, guillocheSvg, nights, readiness, ticketKind, totalBudget, travelField, viaText, shownStatus } from '@/blog/plans-lib.js';
 import { ddayLabel } from '@/blog/ticket.js';
 import type { View } from '@/blog/plans-lib.js';
 
@@ -19,7 +19,7 @@ const C = {
   ink3: '#8c8678',
   line: 'rgba(23,21,15,0.22)',
 };
-const TONE: Record<string, string> = { booked: '#2e9e58', preparing: '#d68910', planning: '#e5603f', dream: '#4a6fd1', done: '#8d7650' };
+const TONE: Record<string, string> = { booked: '#2e9e58', preparing: '#d68910', planning: '#e5603f', dream: '#4a6fd1', done: '#8d7650', skipped: '#8a8a93' };
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 const svgUri = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
@@ -81,8 +81,9 @@ const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
 
 /** 탑승권 미리보기 그림. p는 toView()로 만든 계획 (예시가 아니어도 됨) */
 export async function ticketImage(p: View, { brand = false }: { brand?: boolean } = {}) {
-  const tone = TONE[p.status] ?? TONE.dream;
-  const st = STATUS[p.status];
+  const shown = shownStatus(p);
+  const tone = TONE[shown] ?? TONE.dream;
+  const st = STATUS[shown];
   const dd = ddayLabel(p);
   const ready = readiness(p);
   const tf = travelField(p);
@@ -204,10 +205,10 @@ export async function ticketImage(p: View, { brand = false }: { brand?: boolean 
                 );
               })}
             </div>
-            {p.status === 'booked' || p.status === 'done' ? (
+            {shown === 'booked' || shown === 'done' ? (
               <div style={{ position: 'absolute', right: 40, bottom: via ? 150 : 168, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '8px 20px 7px', border: `4px solid ${tone}`, borderRadius: 12, color: tone, transform: 'rotate(-11deg)', opacity: 0.8 }}>
-                <span style={{ fontFamily: 'Mono', fontWeight: 700, fontSize: 26, letterSpacing: 4, lineHeight: 1.1 }}>{p.status === 'booked' ? 'CONFIRMED' : 'ARRIVED'}</span>
-                <span style={{ fontSize: 16, letterSpacing: 6, fontWeight: 700 }}>{p.status === 'booked' ? '예약 완료' : '도착 · 다녀옴'}</span>
+                <span style={{ fontFamily: 'Mono', fontWeight: 700, fontSize: 26, letterSpacing: 4, lineHeight: 1.1 }}>{shown === 'booked' ? 'CONFIRMED' : 'ARRIVED'}</span>
+                <span style={{ fontSize: 16, letterSpacing: 6, fontWeight: 700 }}>{shown === 'booked' ? '예약 완료' : '도착 · 다녀옴'}</span>
               </div>
             ) : null}
           </div>
