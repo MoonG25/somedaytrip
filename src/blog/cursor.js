@@ -20,6 +20,21 @@ export function initCursor() {
   let raf = 0;
   const wake = () => (raf ||= requestAnimationFrame(loop));
 
+  // 올린 요소에 따라: 누를 수 있는 곳은 고리가 커지고, 입력칸·지도처럼 기본 커서를 쓰는 곳에서는 숨는다
+  // (이 숨김 목록은 components.css의 커서 규칙 :not 목록과 같아야 한다)
+  let over = null;
+  const look = (target) => {
+    if (target === over) return;
+    over = target;
+    const t = target?.closest?.('[data-cursor], a, button, [role="button"], label, summary, select');
+    const text = t?.closest('[data-cursor]')?.dataset.cursor;
+    root.classList.toggle('hover', !!t && !text);
+    root.classList.toggle('label', !!text);
+    if (text) label.textContent = text;
+    const hide = target?.closest?.('input, textarea, .leaflet-container, canvas.drawable, [data-cursor-hide]');
+    root.classList.toggle('hidden', !!hide);
+  };
+
   addEventListener(
     'pointermove',
     (e) => {
@@ -30,14 +45,18 @@ export function initCursor() {
         ringPos.x = pos.x;
         ringPos.y = pos.y;
         shown = true;
-        root.classList.remove('hidden');
       }
+      // 움직일 때마다 다시 본다: 창이 닫히거나 밑의 요소가 바뀐 뒤에도 숨김 상태가 남지 않게
+      look(e.target);
       dot.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
       wake();
     },
     { passive: true }
   );
-  document.addEventListener('pointerleave', () => root.classList.add('hidden'));
+  document.addEventListener('pointerleave', () => {
+    over = null;
+    root.classList.add('hidden');
+  });
   addEventListener('pointerdown', () => {
     pressed = true;
     root.classList.add('down');
@@ -48,16 +67,7 @@ export function initCursor() {
     root.classList.remove('down');
     wake();
   });
-
-  document.addEventListener('pointerover', (e) => {
-    const t = e.target.closest?.('[data-cursor], a, button, [role="button"], label, summary, select');
-    const text = t?.closest('[data-cursor]')?.dataset.cursor;
-    root.classList.toggle('hover', !!t && !text);
-    root.classList.toggle('label', !!text);
-    if (text) label.textContent = text;
-    const hide = e.target.closest?.('input, textarea, .leaflet-container, canvas.drawable, [data-cursor-hide]');
-    root.classList.toggle('hidden', !!hide);
-  });
+  document.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && look(e.target));
 
   function loop() {
     ringPos.x = lerp(ringPos.x, pos.x, 0.18);

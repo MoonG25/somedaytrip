@@ -743,6 +743,8 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                           <li
                             key={it.id}
                             data-item={it.id}
+                            // 줄 어디에 올려도 누를 수 있는 곳으로 보이게 (자체 커서의 고리가 커진다)
+                            data-cursor=""
                             className={`tl-row k-${it.kind}${no ? '' : ' no-place'}${r.mark ? ` is-${r.mark}` : ''}${on ? ' on' : ''}${far ? ' is-far' : ''}`}
                             onClick={() => {
                               // 메모·가게 이름을 복사하려고 글자를 긁은 것이면 접지 않는다

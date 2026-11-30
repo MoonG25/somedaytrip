@@ -734,7 +734,12 @@
   flex-wrap: wrap;
 }
 
-/* ---------- 커서 ---------- */
+/* ---------- 커서 ----------
+   기본 커서를 숨기고 자체 커서(점·고리)를 그린다. 어디서나 커서는 정확히 하나여야 한다.
+   - 자체 커서가 보이는 곳: 기본 커서를 전부 끈다 (요소마다 cursor를 따로 줘도 둘이 겹치지 않게 !important 한 줄로)
+   - 자체 커서가 숨는 곳(아래 :not 목록, cursor.js의 숨김 목록과 같아야 한다): 기본 커서를 쓴다
+   - 창(dialog)·팝오버는 최상위 레이어라 자체 커서가 그 아래 깔린다 → 그 안은 기본 커서
+   예전에는 요소 목록으로 껐는데, 목록의 우선순위가 창 안 규칙보다 높아져 창 안에서 커서가 사라졌다 (e2e/cursor.spec.ts가 지킨다) */
 .cursor {
   display: none;
 }
@@ -743,13 +748,8 @@
     display: block;
   }
   html.has-cursor,
-  html.has-cursor a,
-  html.has-cursor button,
-  html.has-cursor [data-cursor] {
-    cursor: none;
-  }
-  html.has-cursor :is(select, label, summary, [role='button'], [role='tab'], [role='radio'], .chip, .sf-row.has-id, .route-item, .check, .switch, .file-btn, .tl-dot, .tcard, .step-img, .masonry-item, .moon-canvas, .itinerary) {
-    cursor: none;
+  html.has-cursor *:not(:is(input, textarea, canvas.drawable, [data-cursor-hide], [data-cursor-hide] *, .leaflet-container, .leaflet-container *, dialog, dialog *, :popover-open, :popover-open *)) {
+    cursor: none !important;
   }
   html.has-cursor input,
   html.has-cursor textarea {
@@ -758,10 +758,11 @@
   html.has-cursor canvas.drawable {
     cursor: crosshair;
   }
-  html.has-cursor .terminal {
-    cursor: text;
+  /* 끌어 옮기는 손잡이 */
+  html.has-cursor [data-cursor-hide] {
+    cursor: grab;
   }
-  /* 지도: 커스텀 커서를 숨기고 Leaflet의 손 모양 커서를 쓴다 */
+  /* 지도: 자체 커서를 숨기고 Leaflet의 손 모양 커서를 쓴다 */
   html.has-cursor .leaflet-container {
     cursor: grab;
   }
@@ -772,25 +773,25 @@
   html.has-cursor .leaflet-container :is(a, button, .leaflet-interactive) {
     cursor: pointer;
   }
-  /* 모달·팝오버는 최상위 레이어라 커스텀 커서가 그 아래에 깔린다 → 기본 커서로 */
+  /* 창·팝오버: 자체 커서를 끄고 기본 커서로 */
   html.has-cursor:has(dialog[open]) .cursor {
     display: none;
   }
   html.has-cursor dialog,
-  html.has-cursor dialog *,
-  html.has-cursor :popover-open,
-  html.has-cursor :popover-open * {
+  html.has-cursor :popover-open {
     cursor: auto;
   }
-  html.has-cursor dialog :is(a, button, label, [role='option']),
-  html.has-cursor :popover-open :is(a, button) {
+  html.has-cursor :is(dialog, :popover-open) :is(a, button, label, summary, select, [role='option'], [role='button'], [role='radio'], [role='tab']) {
     cursor: pointer;
+  }
+  html.has-cursor :is(dialog, :popover-open) :is(button, select):disabled {
+    cursor: default;
   }
   html.has-cursor dialog :is(input, textarea) {
     cursor: text;
   }
-  html.has-cursor .lb-stage img {
-    cursor: grab;
+  html.has-cursor dialog input:is([type='checkbox'], [type='radio'], [type='file'], [type='date'], [type='range']) {
+    cursor: pointer;
   }
   /* 페이지·테마 전환 중엔 커서가 스냅숏에 찍혀 잔상이 남지 않도록 숨긴다 */
   html.vt-running .cursor {
@@ -802,7 +803,8 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 9500;
+  /* 일반 레이어의 맨 위: 화면을 덮는 것(사진 크게 보기 · 알림 · 건너뛰기 링크) 아래로 깔리면 커서가 사라진다 */
+  z-index: 2147483000;
   pointer-events: none;
   border-radius: 50%;
 }
