@@ -79,12 +79,14 @@ export default async function PlanPage({ params }: Props) {
   const phase = tripPhase(b.plan).phase;
   const albumOpen = shots.length > 0 || phase === 'during' || phase === 'done';
   // 여행기: 사진첩이 열리면(여행 중·다녀옴) 같이 열린다. 이미 쓴 글이 있으면 늘
-  // (여행기 저장소를 못 읽어도 계획 화면은 그린다)
+  // 여행기 저장소를 못 읽으면(예: 운영 DB에 reviews 테이블이 아직 없을 때) 여행기 칸만 빼고 계획 화면은 그린다
+  let reviewsReady = true;
   const reviews = await reviewDb()
     .list(id)
     .then((rows) => rows.map((r) => toReview(r, me)))
     .catch((e) => {
       console.error('[reviews]', e);
+      reviewsReady = false;
       return [];
     });
 
@@ -114,7 +116,7 @@ export default async function PlanPage({ params }: Props) {
         <LegacyBlock html={renderPlanStory(p, { nowMonth })} plan={p} owner={owner} />
       </PlanShell>
       {albumOpen ? <PhotoAlbum plan={b.plan} owner={owner} initial={shots} /> : null}
-      {albumOpen || reviews.length ? <TripReviews plan={b.plan} owner={owner} initial={reviews} photos={shots} /> : null}
+      {reviewsReady && (albumOpen || reviews.length) ? <TripReviews plan={b.plan} owner={owner} initial={reviews} photos={shots} /> : null}
       <section className="container plan-prep">
         <LegacyBlock html={renderPrep(p, { owner })} plan={p} owner={owner} />
         <BudgetBoard plan={b.plan} owner={owner} pending={pendingMeta(pending).filter((x) => isBudgetOp(x.op) || (x.op.type === 'info' && x.op.field === 'travelers'))} mine={mine} />
