@@ -18,35 +18,40 @@ async function stableBox(page: Page, l: Locator) {
   return a!;
 }
 
-/** 마우스로 끌어다 놓기 (가방이 화면에 보이게 맞춘 뒤, 끄는 동안에도 가방 자리를 다시 잰다) */
+/** 마우스로 끌어다 놓기. 계획 화면은 새 소식을 받아 위쪽이 다시 그려지면 자리가 바뀌므로,
+ *  잡기 직전에 손 밑이 그 물건인지 확인하고, 끄는 동안에도 가방 자리를 다시 잰다. 놓친 끌기는 다시 해 본다. */
 async function dragTo(page: Page, name: string, bag: 'carry' | 'checked') {
-  await pack(page).locator('.pk-bags').scrollIntoViewIfNeeded();
-  await trayItem(page, name).scrollIntoViewIfNeeded();
   const target = pack(page).locator(`.pk-bag.bag-${bag}`);
-  // 위쪽 화면(환율·지도 등)이 다 차고 자리가 멈춘 뒤에 잡는다
-  await page.waitForLoadState('networkidle');
-  await stableBox(page, target);
-  await trayItem(page, name).hover();
-  const from = (await trayItem(page, name).boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  for (let i = 1; i <= 12; i++) {
-    const to = (await target.boundingBox())!;
-    await page.mouse.move(from.x + ((to.x + to.width / 2 - from.x) * i) / 12, from.y + ((to.y + 40 - from.y) * i) / 12);
-  }
-  await page.mouse.up();
+  await expect(async () => {
+    await pack(page).locator('.pk-bags').scrollIntoViewIfNeeded();
+    await trayItem(page, name).scrollIntoViewIfNeeded();
+    await stableBox(page, target);
+    const from = await stableBox(page, trayItem(page, name));
+    const x = from.x + from.width / 2;
+    const y = from.y + from.height / 2;
+    const under = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.pk-chip')?.textContent ?? '', { x, y });
+    expect(under).toContain(name);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) {
+      const to = (await target.boundingBox())!;
+      await page.mouse.move(x + ((to.x + to.width / 2 - x) * i) / 12, y + ((to.y + 40 - y) * i) / 12);
+    }
+    await page.mouse.up();
+    await expect(inBag(page, bag, name)).toHaveCount(1, { timeout: 1500 });
+  }).toPass({ timeout: 30_000 });
 }
 
 test('일본 계획: 끌어다 놓으면 바로 판정하고, 이유와 출처를 보여 준다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1100 });
   await createPlan(page, { place: '도쿄' });
   await expect(pack(page)).toBeVisible();
-  // 보조배터리를 위탁에 → 안 돼요, 기내로 옮기라고 (방금 넣은 판정은 가방 아래 칸에)
+  // 보조배터리를 캐리어에 → 안 돼요, 기내로 옮기라고 (방금 넣은 판정은 가방 아래 칸에)
   await dragTo(page, '보조배터리', 'checked');
   const pb = inBag(page, 'checked', '보조배터리');
   await expect(pb).toHaveClass(/v-no/);
   const detail = pack(page).locator('#pk-detail');
-  await expect(detail).toContainText('보조배터리 · 위탁 가방: 안 돼요');
+  await expect(detail).toContainText('보조배터리 · 캐리어: 안 돼요');
   await expect(detail.locator('.pk-move')).toContainText('기내 가방에 넣으세요');
   await expect(detail.locator('.pk-src a').first()).toHaveAttribute('href', /^https:\/\//);
   await expect(pack(page).locator('.pk-result')).toContainText('고칠 것 1개');
@@ -59,7 +64,7 @@ test('일본 계획: 끌어다 놓으면 바로 판정하고, 이유와 출처�
   await detail.getByRole('button', { name: '기내로 옮기기' }).click();
   await expect(inBag(page, 'carry', '보조배터리')).toHaveClass(/v-cond/);
   await expect(pack(page).locator('.pk-result')).toContainText('조건 확인 1개');
-  // 위스키는 위탁에 → 조건 (5L)
+  // 위스키는 캐리어에 → 조건 (5L)
   await dragTo(page, '위스키', 'checked');
   await expect(inBag(page, 'checked', '위스키')).toHaveClass(/v-cond/);
   await expect(pack(page).locator('#pk-detail')).toContainText('5L');
@@ -100,6 +105,25 @@ test('끌지 않고: 물건을 눌러 고른 뒤 가방을 눌러 넣는다 (키
   await detail.getByRole('button', { name: '빼기' }).click();
   await expect(inBag(page, 'checked', '고기')).toHaveCount(0);
   await expect(trayItem(page, '고기')).toBeVisible();
+});
+
+test('기내 가방의 액체는 몇 개인지 세어 1L 지퍼백 하나에 넣으라고 알려 준다', async ({ page }) => {
+  await createPlan(page, { place: '도쿄' });
+  const put = async (name: string, bag: 'carry' | 'checked') => {
+    await trayItem(page, name).click();
+    await pack(page).locator(`.pk-bag.bag-${bag} .pk-here`).click();
+  };
+  await put('스킨·로션', 'carry');
+  await put('향수', 'carry');
+  await put('립스틱', 'carry');
+  // 못 드는 큰 병(생수)은 세지 않고 ✕로 알려 준다
+  await put('생수', 'carry');
+  await expect(inBag(page, 'carry', '생수')).toHaveClass(/v-no/);
+  await expect(pack(page).locator('.pk-pouch')).toContainText('액체 2개');
+  // 캐리어 쪽 이름
+  await expect(pack(page).locator('.pk-bag.bag-checked .pk-bag-head b')).toHaveText('캐리어');
+  await put('헤드폰', 'checked');
+  await expect(pack(page).locator('#pk-detail')).toContainText('헤드폰·무선 이어폰 · 캐리어: 조건 있음');
 });
 
 test('일본이 아닌 해외 계획에는 나오지 않는다 (규정을 김포↔하네다 기준으로만 확인했다)', async ({ page }) => {

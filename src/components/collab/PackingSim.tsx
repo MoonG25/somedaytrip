@@ -1,5 +1,5 @@
 'use client';
-// 짐 싸기 연습: 물건을 끌어다 기내 가방이나 위탁 가방에 넣으면 규정대로 바로 판정한다 (✓ 괜찮아요 · ! 조건 · ✕ 안 돼요).
+// 짐 싸기 연습: 물건을 끌어다 기내 가방이나 캐리어(위탁수하물)에 넣으면 규정대로 바로 판정한다 (✓ 괜찮아요 · ! 조건 · ✕ 안 돼요).
 // 사람마다 자기 짐을 싸니 이 브라우저에만 저장한다 (계획에는 남기지 않는다).
 // 끌기는 포인터 이벤트로 (휴대폰 손가락도). 끌지 않고 물건을 눌러 고른 뒤 가방을 눌러도 된다 (키보드도).
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -139,6 +139,8 @@ export default function PackingSim({ plan }: { plan: Plan }) {
   const bad = results.filter((r) => r.verdict === 'no');
   const cond = results.filter((r) => r.verdict === 'cond');
   const left = Object.keys(ITEMS).filter((id) => !where(id));
+  // 기내에 들고 갈 수 있는 액체만 센다 (못 드는 큰 병은 따로 ✕로 알려 준다)
+  const liquids = packed.carry.filter((id) => ITEMS[id].liquid && ITEMS[id].carry !== 'no').length;
 
   const chip = (it: ItemDef, from: Bag | null) => {
     const r = from ? judge(it.id, from) : null;
@@ -208,6 +210,11 @@ export default function PackingSim({ plan }: { plan: Plan }) {
       ) : (
         <p className="pk-empty faint">여기로 끌어다 놓으세요</p>
       )}
+      {bag === 'carry' && liquids ? (
+        <p className="pk-pouch">
+          <span aria-hidden="true">👝</span> 액체 {liquids}개 · 모두 1L 지퍼백 하나에
+        </p>
+      ) : null}
     </div>
   );
 
@@ -262,7 +269,7 @@ export default function PackingSim({ plan }: { plan: Plan }) {
                 <div className="pk-detail-acts">
                   {canMove ? (
                     <button type="button" className={`btn btn--sm${r.verdict === 'no' ? ' btn--solid' : ''}`} onClick={() => put(focus.id, other)}>
-                      {other === 'checked' ? '위탁으로 옮기기' : '기내로 옮기기'}
+                      {other === 'checked' ? '캐리어로 옮기기' : '기내로 옮기기'}
                     </button>
                   ) : null}
                   <button type="button" className={canMove || r.verdict !== 'no' ? 'link-u faint' : 'btn btn--sm btn--solid'} onClick={() => put(focus.id, null)}>
@@ -275,7 +282,7 @@ export default function PackingSim({ plan }: { plan: Plan }) {
         : null}
       <p className="pk-allow faint">
         <span>기내: {ALLOWANCE.carry}</span>
-        <span>위탁: {ALLOWANCE.checked}</span>
+        <span>캐리어: {ALLOWANCE.checked}</span>
       </p>
 
       <div className={`pk-tray${drag?.over === 'tray' ? ' is-over' : ''}`} data-zone="tray">

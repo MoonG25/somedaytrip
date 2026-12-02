@@ -16,9 +16,11 @@ export interface ItemDef {
   checked: Verdict;
   /** 기내 가방에 넣었을 때 */
   carryNote: string;
-  /** 위탁 가방에 넣었을 때 */
+  /** 캐리어(위탁수하물)에 넣었을 때 */
   checkedNote: string;
   src: (keyof typeof SRC)[];
+  /** 액체·겔·크림·스프레이: 기내에서는 100ml 이하 용기를 모두 1L 지퍼백 하나에 */
+  liquid?: true;
 }
 
 const SRC = {
@@ -34,7 +36,11 @@ const SRC = {
   mlitHair: { label: '일본 국토교통성 헤어 기기', url: 'https://www.mlit.go.jp/common/001401197.pdf' },
   avsec: { label: '항공보안365 품목 검색', url: 'https://www.avsec365.or.kr/avsc/airsforbid/list.do' },
   krBattery: { label: '국토교통부 보조배터리(2026-04-08)', url: 'https://www.korea.kr/news/policyNewsView.do?newsId=148962298' },
-  krLiquid: { label: '국토교통부 액체류 기준', url: 'https://www.law.go.kr/행정규칙/액체·분무·겔류등항공기내휴대반입금지물질운영기준' },
+  krLiquid: { label: '국토교통부 액체류 고시', url: 'https://www.molit.go.kr/jroa/USR/WPGE0201/m_36251/DTL.jsp' },
+  airportKr: { label: '인천공항 제한 물품', url: 'https://www.airport.kr/ap_ko/906/subview.do' },
+  mlitLiquidList: { label: '일본 국토교통성 액체물 목록', url: 'https://www.mlit.go.jp/koku/03_information/13_motikomiseigen/list.pdf' },
+  mlitFaq: { label: '일본 국토교통성 액체물 FAQ', url: 'https://www.mlit.go.jp/koku/03_information/13_motikomiseigen/faq.pdf' },
+  anaCond: { label: 'ANA 조건부 물품', url: 'https://www.ana.co.jp/ja/jp/guide/boarding-procedures/baggage/international/caution-restriction03/' },
   krSharp: { label: '국토교통부 반입금지 위해물품', url: 'https://www.law.go.kr/행정규칙/항공기내반입금지위해물품' },
   customs: { label: '관세청 여행자 면세 범위', url: 'https://www.customs.go.kr/kcs/cm/cntnts/cntntsView.do?cntntsId=829&mi=2842' },
   quarantine: { label: '농식품부 검역(2026-07-23)', url: 'https://www.mafra.go.kr/bbs/home/792/578526/artclView.do' },
@@ -43,13 +49,13 @@ const SRC = {
 
 export const RULESET = {
   title: 'ANA 김포↔하네다',
-  note: '2026-12-02 ANA·일본 국토교통성·국토교통부·관세청 자료로 확인했어요. 가는 편(김포)과 오는 편(하네다) 기준이 다르면 더 엄격한 쪽으로 판정했어요. 최종 판단은 보안검색 요원이 해요.',
+  note: '2026-12-02 ANA·일본 국토교통성·국토교통부(항공보안365)·관세청·농식품부 자료로 확인했어요. 가는 편(김포)과 오는 편(하네다) 기준이 다르면 더 엄격한 쪽으로 판정했어요. 최종 판단은 보안검색 요원이 해요.',
 };
 
-export const BAG_LABEL: Record<Bag, string> = { carry: '기내 가방', checked: '위탁 가방' };
+export const BAG_LABEL: Record<Bag, string> = { carry: '기내 가방', checked: '캐리어' };
 export const ALLOWANCE: Record<Bag, string> = {
   carry: '가방 1개 + 개인 소지품 1개 · 합쳐 10kg · 가방 55×40×25cm',
-  checked: '운임에 따라 0~2개 (전자항공권 확인) · 1개 23kg · 세 변 합 158cm',
+  checked: '위탁수하물 · 운임에 따라 0~2개 (전자항공권 확인) · 1개 23kg · 세 변 합 158cm',
 };
 
 const LIST: ItemDef[] = [
@@ -61,8 +67,18 @@ const LIST: ItemDef[] = [
     carry: 'cond',
     checked: 'no',
     carryNote: '1인 2개까지, 160Wh 이하(2만7천mAh 정도면 100Wh). 단자는 테이프·파우치로 막고, 기내에서 충전·사용하지 않아요. 머리 위 선반이 아니라 좌석 주머니나 몸에.',
-    checkedNote: '보조배터리는 위탁 가방에 넣을 수 없어요 (불이 나면 끌 수 없어서).',
+    checkedNote: '보조배터리는 캐리어에 넣을 수 없어요 (불이 나면 끌 수 없어서).',
     src: ['mlitBattery', 'krBattery', 'anaIntl'],
+  },
+  {
+    id: 'headphones',
+    name: '헤드폰·무선 이어폰',
+    icon: '🎧',
+    carry: 'ok',
+    checked: 'cond',
+    carryNote: '기내에 들고 타면 돼요 (기기 속 작은 리튬 배터리, 160Wh 이하).',
+    checkedNote: '캐리어에 넣으려면 전원을 완전히 끄고(절전 모드 X) 옷으로 감싸요. 이어폰 충전 케이스를 보조배터리로 보는지는 공식 문구를 못 찾았어요. 들고 타는 게 마음 편해요.',
+    src: ['anaRestricted', 'anaCond', 'avsec'],
   },
   {
     id: 'laptop',
@@ -81,8 +97,18 @@ const LIST: ItemDef[] = [
     carry: 'ok',
     checked: 'cond',
     carryNote: '기내에 들고 타면 돼요.',
-    checkedNote: '위탁하려면 전원을 완전히 끄고 보호해야 해요. 들고 타는 게 좋아요.',
+    checkedNote: '캐리어에 넣으려면 전원을 완전히 끄고 보호해야 해요. 들고 타는 게 좋아요.',
     src: ['anaRestricted'],
+  },
+  {
+    id: 'charger',
+    name: '충전기·케이블',
+    icon: '🔌',
+    carry: 'ok',
+    checked: 'ok',
+    carryNote: '배터리가 없는 충전기·케이블은 괜찮아요 (보조배터리는 따로).',
+    checkedNote: '괜찮아요.',
+    src: ['avsec'],
   },
   {
     id: 'macmini',
@@ -101,7 +127,7 @@ const LIST: ItemDef[] = [
     carry: 'cond',
     checked: 'no',
     carryNote: '100Wh 이하는 김포 출발 기준 1인 5개까지. 단자를 막거나 하나씩 봉지에 넣어요.',
-    checkedNote: '낱개 배터리는 위탁 가방에 넣을 수 없어요 (단락으로 불이 날 수 있어서).',
+    checkedNote: '낱개 배터리는 캐리어에 넣을 수 없어요 (단락으로 불이 날 수 있어서).',
     src: ['anaRestricted', 'mlit', 'avsec'],
   },
   {
@@ -111,7 +137,7 @@ const LIST: ItemDef[] = [
     carry: 'cond',
     checked: 'no',
     carryNote: '본인 것만 몸에 지녀요. 기내에서 피우거나 충전하면 안 되고, 선반에 두지 않아요.',
-    checkedNote: '전자담배와 그 배터리는 위탁 가방에 넣을 수 없어요.',
+    checkedNote: '전자담배와 그 배터리는 캐리어에 넣을 수 없어요.',
     src: ['anaRestricted', 'mlit', 'avsec'],
   },
   {
@@ -121,7 +147,7 @@ const LIST: ItemDef[] = [
     carry: 'cond',
     checked: 'no',
     carryNote: '일반 소형 라이터 1개만 몸에 지녀요 (가방 X). 토치·터보 라이터는 안 되고, 전기(플라스마) 라이터는 김포 출발에서 안 돼요.',
-    checkedNote: '라이터는 위탁 가방에 넣을 수 없어요.',
+    checkedNote: '라이터는 캐리어에 넣을 수 없어요.',
     src: ['anaRestricted', 'mlit', 'avsec'],
   },
   {
@@ -131,7 +157,7 @@ const LIST: ItemDef[] = [
     carry: 'ok',
     checked: 'cond',
     carryNote: '전자기기라 들고 타면 돼요 (기내에서는 연결해 쓸 수 없어요). 품목 이름으로 적힌 공식 문서는 없어 전자기기 기준으로 판정했어요.',
-    checkedNote: '위탁하려면 전원을 완전히 끄고 보호해야 해요.',
+    checkedNote: '캐리어에 넣으려면 전원을 완전히 끄고 보호해야 해요.',
     src: ['anaRestricted', 'anaCarry'],
   },
   {
@@ -141,7 +167,7 @@ const LIST: ItemDef[] = [
     carry: 'ok',
     checked: 'cond',
     carryNote: '리튬 배터리 전자기기 기준이에요. 나트륨이온 전지 제품은 안 돼요.',
-    checkedNote: '위탁하려면 전원을 완전히 끄고 보호해야 해요. 나트륨이온 전지 제품은 안 돼요.',
+    checkedNote: '캐리어에 넣으려면 전원을 완전히 끄고 보호해야 해요. 나트륨이온 전지 제품은 안 돼요.',
     src: ['anaRestricted', 'mlit'],
   },
   {
@@ -160,51 +186,178 @@ const LIST: ItemDef[] = [
     icon: '🌡️',
     carry: 'no',
     checked: 'no',
-    carryNote: '배터리가 빠지지 않는 무선 고데기는 안 돼요 (배터리를 열선과 끊는 잠금 기능이 있으면 예외). 배터리가 빠지면 본체는 위탁, 배터리는 기내로.',
-    checkedNote: '배터리가 빠지지 않는 무선 고데기는 안 돼요. 배터리가 빠지는 것은 본체만 위탁, 배터리는 기내로.',
+    carryNote: '배터리가 빠지지 않는 무선 고데기는 안 돼요 (배터리를 열선과 끊는 잠금 기능이 있으면 예외). 배터리가 빠지면 본체는 캐리어, 배터리는 기내로.',
+    checkedNote: '배터리가 빠지지 않는 무선 고데기는 안 돼요. 배터리가 빠지는 것은 본체만 캐리어, 배터리는 기내로.',
     src: ['mlitHair', 'anaRestricted', 'avsec'],
   },
 
-  /* ---------- 액체 ---------- */
+  /* ---------- 화장품 ---------- */
   {
-    id: 'cosmetic-s',
-    name: '화장품 (100ml 이하 용기)',
+    id: 'skin',
+    name: '스킨·로션',
     icon: '🧴',
     carry: 'cond',
-    checked: 'ok',
-    carryNote: '용기마다 100ml 이하, 1L 투명 지퍼백(20×20cm) 하나에 모두 들어가야 해요. 1인 1개.',
-    checkedNote: '괜찮아요 (화장품·약·스프레이 합쳐 1인 2L까지).',
-    src: ['anaLiquid', 'mlitLiquid', 'krLiquid'],
+    checked: 'cond',
+    carryNote: '용기마다 100ml 이하, 1L 투명 지퍼백 하나에 모두 들어가야 해요. 큰 병은 캐리어로.',
+    checkedNote: '한국 기준은 제한이 없고, 일본 국토교통성은 화장품으로 보아 용기 하나 0.5L·화장품·약·스프레이 합쳐 1인 2L까지예요.',
+    src: ['krLiquid', 'avsec', 'mlit'],
+    liquid: true,
   },
   {
-    id: 'cosmetic-l',
-    name: '화장품 (100ml 넘는 용기)',
-    icon: '🧴',
-    carry: 'no',
+    id: 'sunscreen',
+    name: '선크림',
+    icon: '☀️',
+    carry: 'cond',
     checked: 'cond',
-    carryNote: '100ml가 넘는 용기는 조금만 남아 있어도 기내에 못 들고 가요.',
-    checkedNote: '용기 하나 0.5L 이하, 화장품·약·스프레이 합쳐 1인 2L까지.',
-    src: ['anaLiquid', 'mlit', 'krLiquid'],
+    carryNote: '크림도 액체로 봐요. 100ml 이하 튜브만, 1L 지퍼백에.',
+    checkedNote: '한국 기준은 제한이 없고, 일본은 화장품으로 보아 용기 0.5L·합쳐 1인 2L까지예요.',
+    src: ['avsec', 'krLiquid', 'mlit'],
+    liquid: true,
+  },
+  {
+    id: 'foundation',
+    name: '파운데이션 (액상)',
+    icon: '🪞',
+    carry: 'cond',
+    checked: 'ok',
+    carryNote: '액상 파운데이션은 액체예요. 100ml 이하 용기만, 1L 지퍼백에. (쿠션 팩트를 액체로 보는지는 공식 문구를 못 찾았어요.)',
+    checkedNote: '괜찮아요.',
+    src: ['krLiquid', 'avsec', 'mlitLiquidList'],
+    liquid: true,
+  },
+  {
+    id: 'lipstick',
+    name: '립스틱 (스틱)',
+    icon: '💄',
+    carry: 'ok',
+    checked: 'ok',
+    carryNote: '스틱형은 액체가 아니에요. 립글로스·젤 립스틱·액상 립밤은 액체로 봐서 100ml·지퍼백.',
+    checkedNote: '괜찮아요.',
+    src: ['krLiquid', 'mlitLiquidList'],
+  },
+  {
+    id: 'maskpack',
+    name: '마스크팩',
+    icon: '🧖',
+    carry: 'cond',
+    checked: 'ok',
+    carryNote: '김포에서는 젖은 시트를 액체로 봐서 1L 지퍼백에 넣어요 (일본 출발은 제한 없음).',
+    checkedNote: '괜찮아요.',
+    src: ['avsec', 'mlitLiquidList'],
+    liquid: true,
+  },
+  {
+    id: 'perfume',
+    name: '향수',
+    icon: '🌸',
+    carry: 'cond',
+    checked: 'cond',
+    carryNote: '병마다 100ml 이하만, 1L 지퍼백에. 큰 병은 캐리어로.',
+    checkedNote: '병 하나 0.5L 이하, 화장품·약·스프레이 합쳐 1인 2L까지. 깨지지 않게 감싸요.',
+    src: ['avsec', 'mlit', 'anaRestricted'],
+    liquid: true,
   },
   {
     id: 'hairspray',
-    name: '헤어스프레이',
+    name: '스프레이 (헤어·데오드란트·선)',
     icon: '💈',
     carry: 'cond',
     checked: 'cond',
     carryNote: '100ml 이하 용기만, 1L 지퍼백에.',
-    checkedNote: '용기 0.5L 이하, 합쳐서 1인 2L까지. 분사구는 캡으로 막아요.',
-    src: ['mlit', 'anaLiquid', 'avsec'],
+    checkedNote: '용기 하나 0.5L 이하, 화장품·약·스프레이 합쳐 1인 2L까지. 분사구는 캡으로 막아요. 살충제 스프레이는 안 돼요.',
+    src: ['mlit', 'anaCond', 'avsec', 'airportKr'],
+    liquid: true,
   },
+  {
+    id: 'nailpolish',
+    name: '매니큐어',
+    icon: '🖌️',
+    carry: 'cond',
+    checked: 'cond',
+    carryNote: '100ml 이하 병만, 1L 지퍼백에.',
+    checkedNote: '병 하나 0.5L 이하, 화장품·약·스프레이 합쳐 1인 2L까지 (리무버도 같아요).',
+    src: ['avsec', 'mlit', 'mlitLiquidList'],
+    liquid: true,
+  },
+
+  /* ---------- 세면도구 · 약 ---------- */
+  {
+    id: 'cleanser',
+    name: '클렌징폼',
+    icon: '🫧',
+    carry: 'cond',
+    checked: 'cond',
+    carryNote: '폼·젤도 액체로 봐요. 100ml 이하 튜브만, 1L 지퍼백에.',
+    checkedNote: '한국 기준은 제한이 없고, 일본은 화장품으로 보아 용기 0.5L·합쳐 1인 2L까지예요.',
+    src: ['avsec', 'krLiquid', 'mlit'],
+    liquid: true,
+  },
+  {
+    id: 'toothpaste',
+    name: '치약',
+    icon: '🪥',
+    carry: 'cond',
+    checked: 'ok',
+    carryNote: '치약도 액체로 봐요. 100ml 이하 튜브만, 1L 지퍼백에.',
+    checkedNote: '괜찮아요.',
+    src: ['avsec', 'krLiquid', 'mlitLiquidList'],
+    liquid: true,
+  },
+  {
+    id: 'shampoo',
+    name: '샴푸·바디워시',
+    icon: '🧼',
+    carry: 'cond',
+    checked: 'ok',
+    carryNote: '100ml 이하 용기만, 1L 지퍼백에. 큰 통은 캐리어로.',
+    checkedNote: '괜찮아요. 새지 않게 봉지에 넣어요.',
+    src: ['avsec', 'krLiquid', 'mlitLiquidList'],
+    liquid: true,
+  },
+  {
+    id: 'razor',
+    name: '면도기 (카트리지·전기)',
+    icon: '🪒',
+    carry: 'ok',
+    checked: 'ok',
+    carryNote: '카트리지·일회용·전기 면도기는 괜찮아요.',
+    checkedNote: '괜찮아요.',
+    src: ['mlit', 'avsec'],
+  },
+  {
+    id: 'lens',
+    name: '렌즈 세척액·보존액',
+    icon: '👁️',
+    carry: 'cond',
+    checked: 'cond',
+    carryNote: '100ml 이하는 1L 지퍼백에. 비행 중 쓸 만큼은 약으로 보아 지퍼백 밖으로도 돼요 (검색대에서 말해요). 한국 예외 목록에는 보존액만 적혀 있어요.',
+    checkedNote: '한국 기준은 제한이 없고, 일본은 용기 0.5L·화장품·약·스프레이 합쳐 1인 2L까지예요.',
+    src: ['mlitFaq', 'krLiquid', 'avsec', 'mlit'],
+    liquid: true,
+  },
+  {
+    id: 'sanitizer',
+    name: '손소독제 (알코올)',
+    icon: '🧪',
+    carry: 'cond',
+    checked: 'cond',
+    carryNote: '100ml 이하 용기로, 1인 합쳐 500ml까지 (김포 기준). 1L 지퍼백에.',
+    checkedNote: '500ml까지 (김포 기준. 일본은 용기 0.5L·합쳐 2L).',
+    src: ['avsec', 'mlit', 'mlitLiquidList'],
+    liquid: true,
+  },
+
+  /* ---------- 술 · 음료 · 그 밖의 액체 ---------- */
   {
     id: 'whisky',
     name: '위스키 (24~70%)',
     icon: '🥃',
     carry: 'no',
     checked: 'cond',
-    carryNote: '시내에서 산 술은 100ml가 넘으면 기내에 못 들고 가요. 위탁 가방으로.',
+    carryNote: '시내에서 산 술은 100ml가 넘으면 기내에 못 들고 가요. 캐리어로.',
     checkedNote: '1인 5L까지, 판매된 병 그대로. 깨지지 않게 옷으로 감싸요 (ANA는 깨져도 책임지지 않아요). 한국 입국 때 술은 2L·400달러까지 면세.',
     src: ['mlit', 'anaRestricted', 'customs'],
+    liquid: true,
   },
   {
     id: 'beer',
@@ -212,9 +365,10 @@ const LIST: ItemDef[] = [
     icon: '🍶',
     carry: 'no',
     checked: 'ok',
-    carryNote: '100ml가 넘으면 기내에 못 들고 가요. 위탁 가방으로.',
-    checkedNote: '24% 이하는 양 제한 없이 위탁할 수 있어요. 한국 입국 면세는 술 합쳐 2L·400달러까지.',
+    carryNote: '100ml가 넘으면 기내에 못 들고 가요. 캐리어로.',
+    checkedNote: '24% 이하는 양 제한 없이 캐리어에 넣을 수 있어요. 한국 입국 면세는 술 합쳐 2L·400달러까지.',
     src: ['mlit', 'customs'],
+    liquid: true,
   },
   {
     id: 'strong',
@@ -223,8 +377,20 @@ const LIST: ItemDef[] = [
     carry: 'no',
     checked: 'no',
     carryNote: '알코올 70%가 넘는 술은 실을 수 없어요.',
-    checkedNote: '알코올 70%가 넘는 술은 위탁도 안 돼요.',
+    checkedNote: '알코올 70%가 넘는 술은 캐리어에도 안 돼요.',
     src: ['mlit', 'anaRestricted'],
+    liquid: true,
+  },
+  {
+    id: 'water',
+    name: '생수·음료 (500ml 병)',
+    icon: '🥤',
+    carry: 'no',
+    checked: 'ok',
+    carryNote: '보안검색 전에 산 100ml 넘는 음료는 기내에 못 들고 가요. 검색대를 지난 뒤 산 것은 괜찮아요.',
+    checkedNote: '괜찮아요 (위탁수하물에는 액체 제한이 없어요). 새지 않게.',
+    src: ['avsec', 'mlitLiquid'],
+    liquid: true,
   },
   {
     id: 'dutyfree',
@@ -233,7 +399,7 @@ const LIST: ItemDef[] = [
     carry: 'cond',
     checked: 'no',
     carryNote: '보안검색 뒤 면세점에서 산 것은 100ml가 넘어도 들고 타요. 김포 출발은 봉투(STEB)를 뜯지 말고 영수증을 안에.',
-    checkedNote: '보안검색을 지난 뒤에 산 물건이라 위탁 가방에 넣을 수 없어요.',
+    checkedNote: '보안검색을 지난 뒤에 산 물건이라 캐리어에 넣을 수 없어요.',
     src: ['anaLiquid', 'mlitLiquid', 'krLiquid'],
   },
   {
@@ -245,6 +411,7 @@ const LIST: ItemDef[] = [
     carryNote: '국물·양념은 액체로 봐요. 100ml 넘는 용기는 기내에 못 들고 가요.',
     checkedNote: '새지 않게 밀봉해요. 김치 같은 가공식품은 한국 입국 검역 대상이 아니에요.',
     src: ['avsec', 'mlitLiquid', 'quarantineInfo'],
+    liquid: true,
   },
   {
     id: 'medicine-l',
@@ -275,6 +442,7 @@ const LIST: ItemDef[] = [
     carryNote: '공식 품목은 없어요. 액체 기준으로 보면 안의 물이 100ml 이하일 때만 들고 타요.',
     checkedNote: '실을 수는 있지만 깨져도 ANA가 책임지지 않아요. 옷으로 감싸요.',
     src: ['mlitLiquid', 'anaChecked'],
+    liquid: true,
   },
 
   /* ---------- 날붙이 · 도구 ---------- */
@@ -285,7 +453,7 @@ const LIST: ItemDef[] = [
     carry: 'no',
     checked: 'ok',
     carryNote: '칼은 기내에 못 들고 가요 (일본 항공법상 처벌 대상이 될 수 있어요).',
-    checkedNote: '위탁 가방에 넣어요. 날은 감싸서.',
+    checkedNote: '캐리어에 넣어요. 날은 감싸서.',
     src: ['anaSharp', 'mlit', 'krSharp'],
   },
   {
@@ -294,8 +462,8 @@ const LIST: ItemDef[] = [
     icon: '✂️',
     carry: 'no',
     checked: 'ok',
-    carryNote: '정부 기준은 날 6cm 이하면 되지만, ANA는 가위를 기내 반입 불가로 적었어요. 위탁 가방으로.',
-    checkedNote: '위탁 가방에 넣으면 돼요.',
+    carryNote: '정부 기준은 날 6cm 이하면 되지만, ANA는 가위를 기내 반입 불가로 적었어요. 캐리어로.',
+    checkedNote: '캐리어에 넣으면 돼요.',
     src: ['anaSharp', 'mlit', 'avsec'],
   },
   {
@@ -309,23 +477,13 @@ const LIST: ItemDef[] = [
     src: ['mlit', 'avsec'],
   },
   {
-    id: 'razor',
-    name: '면도기 (카트리지·전기)',
-    icon: '🪒',
-    carry: 'ok',
-    checked: 'ok',
-    carryNote: '카트리지·일회용·전기 면도기는 괜찮아요.',
-    checkedNote: '괜찮아요.',
-    src: ['mlit', 'avsec'],
-  },
-  {
     id: 'blade',
     name: '낱개 면도날',
     icon: '🪒',
     carry: 'no',
     checked: 'ok',
     carryNote: '날이 드러난 면도날은 기내에 못 들고 가요.',
-    checkedNote: '위탁 가방에 넣으면 돼요.',
+    checkedNote: '캐리어에 넣으면 돼요.',
     src: ['mlit', 'avsec'],
   },
   {
@@ -365,7 +523,7 @@ const LIST: ItemDef[] = [
     carry: 'no',
     checked: 'no',
     carryNote: '살충제 스프레이는 실을 수 없어요 (ANA는 양과 상관없이 금지).',
-    checkedNote: '살충제 스프레이는 위탁도 안 돼요.',
+    checkedNote: '살충제 스프레이는 캐리어에도 안 돼요.',
     src: ['anaRestricted', 'mlit'],
   },
 
@@ -415,10 +573,12 @@ const LIST: ItemDef[] = [
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((i) => [i.id, i]));
 
 export const ITEM_GROUPS: { name: string; items: string[] }[] = [
-  { name: '전자기기 · 배터리', items: ['powerbank', 'laptop', 'phone', 'macmini', 'camerabat', 'ecig', 'lighter', 'pocketwifi', 'fan', 'dryer', 'curler'] },
-  { name: '액체', items: ['cosmetic-s', 'cosmetic-l', 'hairspray', 'whisky', 'beer', 'strong', 'dutyfree', 'kimchi', 'medicine-l', 'pills', 'snowglobe'] },
-  { name: '날붙이 · 도구', items: ['knife', 'scissors', 'nailclipper', 'razor', 'blade', 'umbrella', 'selfiestick', 'tripod', 'bugspray'] },
-  { name: '쇼핑 · 먹을 것', items: ['meat', 'fruit', 'snack', 'goods'] },
+  { name: '전자기기 · 배터리', items: ['powerbank', 'headphones', 'phone', 'laptop', 'charger', 'macmini', 'camerabat', 'ecig', 'lighter', 'pocketwifi', 'fan', 'dryer', 'curler'] },
+  { name: '화장품', items: ['skin', 'sunscreen', 'foundation', 'lipstick', 'maskpack', 'perfume', 'hairspray', 'nailpolish'] },
+  { name: '세면도구 · 약', items: ['cleanser', 'toothpaste', 'shampoo', 'razor', 'lens', 'sanitizer', 'medicine-l', 'pills'] },
+  { name: '술 · 음료', items: ['whisky', 'beer', 'strong', 'water', 'dutyfree'] },
+  { name: '날붙이 · 도구', items: ['knife', 'scissors', 'nailclipper', 'blade', 'umbrella', 'selfiestick', 'tripod', 'bugspray'] },
+  { name: '쇼핑 · 먹을 것', items: ['meat', 'fruit', 'kimchi', 'snack', 'goods', 'snowglobe'] },
 ];
 
 /** 이 물건을 이 가방에 넣으면 */
