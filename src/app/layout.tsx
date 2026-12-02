@@ -15,6 +15,7 @@ import '@/styles/composer-window.css';
 import '@/styles/album.css';
 import '@/styles/timeline.css';
 import '@/styles/stamps.css';
+import '@/styles/packing.css';
 import Chrome from '@/components/Chrome';
 import { PLANE } from '@/blog/plans-lib.js';
 import { SITE } from '@/lib/site';

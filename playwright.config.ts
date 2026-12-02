@@ -22,9 +22,9 @@ export default defineConfig({
     timezoneId: 'Asia/Seoul',
   },
   projects: [
-    { name: 'chromium', testIgnore: /iphone\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
+    { name: 'chromium', testIgnore: /iphone(-[a-z]+)?\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
     // 아이폰 사파리 엔진(WebKit)으로만 나는 배치 문제를 본다 (크롬에서는 멀쩡한 넘침 등)
-    { name: 'iphone', testMatch: /iphone\.spec\.ts/, use: { ...devices['iPhone 15'] } },
+    { name: 'iphone', testMatch: /iphone(-[a-z]+)?\.spec\.ts/, use: { ...devices['iPhone 15'] } },
     // 맥 사파리에서도 커서가 어디서나 하나인지 (창 안에서 커서가 사라진 적이 있다)
     { name: 'safari', testMatch: /cursor\.spec\.ts/, use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 900 } } },
   ],
