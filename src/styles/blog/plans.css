@@ -40,37 +40,88 @@
   animation-timing-function: var(--ease-out);
 }
 
-/* ---------- 상단 통계 ---------- */
+/* ---------- 첫 화면: 제목 아래 [소개·버튼 | 상태 전광판] ---------- */
+.plans-hero-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 28px 40px;
+}
+.plans-hero-text .lede {
+  max-width: 560px;
+}
+
+/* 상태 전광판: 아래 출발 전광판과 같은 검은 판 · 플랩 숫자. 계획이 있는 상태는 등이 켜진다 */
 .plans-stats {
   display: grid;
-  grid-template-columns: repeat(5, auto);
-  gap: 1px;
-  border: 1px solid var(--line);
+  grid-template-columns: repeat(6, auto);
+  margin: 0;
+  padding: 6px;
   border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--line);
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgb(255 255 255 / 0.06), transparent 60%),
+    var(--board);
+  /* 어두운 화면에서도 판의 가장자리가 보이게 얇은 테두리 */
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    inset 0 0 0 1px rgb(255 255 255 / 0.07),
+    0 18px 40px -22px rgb(0 0 0 / 0.55);
 }
-.plans-stats div {
-  padding: 12px 18px;
-  background: var(--paper);
+.plans-stats > div {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 14px;
+}
+.plans-stats > div + div {
+  border-left: 1px solid rgb(255 255 255 / 0.07);
 }
 .plans-stats dt {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--ink-3);
+  font-weight: 600;
+  white-space: nowrap;
+  color: #8f8770;
 }
 .plans-stats dt::before {
   content: '';
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  background: color-mix(in oklab, var(--tone) 35%, #2a2b30);
+}
+.plans-stats .is-lit dt {
+  color: #d9cfae;
+}
+.plans-stats .is-lit dt::before {
   background: var(--tone);
+  box-shadow: 0 0 8px 1px color-mix(in oklab, var(--tone) 70%, transparent);
 }
 .plans-stats dd {
-  font-size: 40px;
-  line-height: 1;
+  margin: 0;
+}
+.ps-flaps {
+  display: flex;
+  gap: 2px;
+}
+.ps-flaps .flap {
+  --fw: 27px;
+}
+/* 0인 칸은 글자를 어둡게 (켜진 칸이 먼저 보이게) */
+.plans-stats > div:not(.is-lit) .flap {
+  color: #77705c;
+}
+
+/* 소개 글과 전광판이 한 줄에 안 들어가면: 전광판을 아래 한 줄로 길게 */
+@media (max-width: 1060px) {
+  .plans-hero-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plans-stats {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 
 /* ==========================================================================
@@ -493,8 +544,16 @@
     grid-template-columns: 1fr 1fr;
   }
   .plans-stats {
-    grid-template-columns: repeat(3, 1fr);
-    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .plans-stats > div:nth-child(3n + 1) {
+    border-left: 0;
+  }
+  .plans-stats > div:nth-child(n + 4) {
+    border-top: 1px solid rgb(255 255 255 / 0.07);
+  }
+  .ps-flaps .flap {
+    --fw: 24px;
   }
 }
 

@@ -2,7 +2,7 @@
 // renderPlansPage는 서버에서도 돈다(검색엔진이 읽는 HTML). mountPlansPage는 브라우저에서 움직임을 붙인다.
 import { html, esc, fmtWon, reducedMotion, seoulMonth } from './util.js';
 import { sortPlans, STATUS, totalBudget, fitScore, daysUntil, tripPhase, shownStatus, nights } from './plans-lib.js';
-import { createFlapEngine, createBoard } from './splitflap.js';
+import { createFlapEngine, createBoard, staticFlaps } from './splitflap.js';
 import { ticketHTML, bindTickets } from './ticket.js';
 import { bindTilt } from './enhance.js';
 import { toast } from './toast.js';
@@ -56,17 +56,21 @@ export function renderPlansPage({ list, mine = [], sort = 'status', status = 'al
   const departing = sorted.filter((p) => !['done', 'skipped'].includes(tripPhase(p).phase));
   // 계획이 하나도 없으면(첫 방문) 빈 전광판·0 숫자 대신 첫 탑승권 안내. 요소는 남겨 두고 숨긴다 (움직임 코드가 찾는다)
   const empty = !list.length;
+  // 첫 화면: 제목은 위에 길게, 그 아래 [소개·버튼 | 상태 전광판].
+  // (예전에는 제목 옆에 숫자판을 두려 했는데, 제목이 커서 숫자판이 늘 아래 왼쪽으로 밀려 화면이 왼쪽에 몰렸다)
+  // 상태 숫자판(작은 전광판): 숫자는 두 자리 플랩, 100개가 넘으면 그만큼 칸을 늘린다
+  const digits = Math.max(2, ...Object.values(counts).map((n) => String(n).length));
   return html`
 <section class="container page-head plans-head">
-  <div class="page-head-row">
-    <div>
-      <p class="eyebrow" data-reveal>Departures · 떠날 곳</p>
-      <h1 class="display" data-split>Someday, <em>soon.</em></h1>
+  <p class="eyebrow" data-reveal>Departures · 떠날 곳</p>
+  <h1 class="display" data-split>Someday, <em>soon.</em></h1>
+  <div class="plans-hero-foot">
+    <div class="plans-hero-text">
       <p class="lede" data-reveal>언젠가 갈 여행을 미리 짜 두고, 시간이 생기면 떠나요. 링크를 보내면 친구가 일정을 <b>제안</b>하고, 기장이 <b>수락</b>하면 반영돼요. 해외여행이 아니어도, 동네 한 바퀴도 좋아요.</p>
       <div class="hero-cta" data-reveal><a class="btn btn--solid" href="/new" data-magnetic>+ 계획 쓰기</a><a class="btn btn--ghost" href="#how">어떻게 같이 짜나요?</a></div>
     </div>
-    <dl class="plans-stats" data-stagger="70" ${empty ? 'hidden' : ''}>
-      ${Object.entries(STATUS).map(([k, s]) => `<div class="tone-${k}" data-reveal><dt>${s.ko}</dt><dd class="h-serif num">${counts[k]}</dd></div>`)}
+    <dl class="plans-stats" data-reveal aria-label="상태별 계획 수" ${empty ? 'hidden' : ''}>
+      ${Object.entries(STATUS).map(([k, s]) => `<div class="tone-${k}${counts[k] ? ' is-lit' : ''}"><dt>${s.ko}</dt><dd><span class="ps-flaps" data-n="${counts[k]}" data-len="${digits}" aria-hidden="true">${staticFlaps(String(counts[k]).padStart(digits, '0'))}</span><span class="visually-hidden">${counts[k]}개</span></dd></div>`)}
     </dl>
   </div>
 </section>
@@ -172,6 +176,22 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
   const board = createBoard(root.querySelector('.board-body'), { columns: COLUMNS, rows: Math.max(6, Math.min(12, departing(all).length)), engine });
   cleanups.push(() => board.destroy());
   const clock = engine.line(root.querySelector('.board-clock-flaps'), 5, 'digits');
+  // 상태 전광판: 처음 보일 때 숫자가 촤르륵 넘어가 멈춘다
+  const statsBox = root.querySelector('.plans-stats');
+  if (statsBox && !statsBox.hidden) {
+    const lines = [...statsBox.querySelectorAll('.ps-flaps')].map((el) => {
+      const text = String(el.dataset.n).padStart(Number(el.dataset.len), '0');
+      el.textContent = '';
+      return { line: engine.line(el, text.length, 'digits'), text };
+    });
+    const sio = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      sio.disconnect();
+      lines.forEach(({ line, text }, i) => line.set(text, { delay: 350 + i * 90, spins: [5, 11], stagger: 60 }));
+    });
+    sio.observe(statsBox);
+    cleanups.push(() => sio.disconnect());
+  }
   const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false });
   const tickClock = () => clock.set(fmt.format(new Date()), { spins: [1, 3], stagger: 40 });
   tickClock();

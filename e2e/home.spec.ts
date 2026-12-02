@@ -50,3 +50,28 @@ test('모바일 주요 화면에 가로 넘침이 없다', async ({ browser }) =
   }
   await ctx.close();
 });
+
+test('홈 첫 화면: 상태 전광판은 소개 글 오른쪽 끝, 여섯 칸 한 줄, 숫자는 플랩으로 넘어가 멈춘다', async ({ page }) => {
+  await createPlan(page, { place: '도쿄' });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  const stats = page.locator('.plans-stats');
+  await expect(stats).toBeVisible({ timeout: 20_000 });
+  const m = await page.evaluate(() => {
+    const foot = document.querySelector('.plans-hero-foot')!.getBoundingClientRect();
+    const s = document.querySelector('.plans-stats')!.getBoundingClientRect();
+    const t = document.querySelector('.plans-hero-text')!.getBoundingClientRect();
+    const tops = [...document.querySelectorAll('.plans-stats > div')].map((d) => Math.round(d.getBoundingClientRect().top));
+    return { rightGap: foot.right - s.right, besideText: s.left > t.left + 300 && s.top < t.bottom, rows: new Set(tops).size, cells: tops.length };
+  });
+  // 예전에는 제목 옆 자리가 모자라 숫자판이 아래 왼쪽으로 밀렸고, 여섯째 칸은 둘째 줄로 떨어졌다
+  expect(Math.abs(m.rightGap)).toBeLessThan(1);
+  expect(m.besideText).toBe(true);
+  expect(m.cells).toBe(6);
+  expect(m.rows).toBe(1);
+  // 계획이 있는 '언젠가' 칸은 등이 켜지고, 플랩이 숫자로 멈춘다
+  const dream = stats.locator('.tone-dream');
+  await expect(dream).toHaveClass(/is-lit/);
+  const n = (await dream.locator('.visually-hidden').textContent())!.replace('개', '');
+  await expect.poll(() => dream.locator('.flap .fh-t:not(.fold-t) i').allTextContents().then((a) => String(Number(a.join(''))))).toBe(n);
+});

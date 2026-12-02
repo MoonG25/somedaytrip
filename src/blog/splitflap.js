@@ -12,6 +12,16 @@ export const CHARSETS = {
   mixed: ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-',
 };
 
+/** 멈춘 플랩 칸들의 HTML (서버에서 그려 두고, 브라우저에서 엔진이 넘기기 시작한다) */
+export function staticFlaps(text) {
+  return [...String(text)]
+    .map((ch) => {
+      const cls = `flap${ch === ' ' ? ' blank' : ''}${/[가-힣]/.test(ch) ? ' hg' : ''}`;
+      return `<span class="${cls}"><span class="fh fh-t"><i>${ch}</i></span><span class="fh fh-b"><i>${ch}</i></span><span class="fh fh-t fold-t"><i>${ch}</i></span><span class="fh fh-b fold-b"><i>${ch}</i></span></span>`;
+    })
+    .join('');
+}
+
 export function createFlapEngine() {
   const active = new Set();
   const still = reducedMotion();
