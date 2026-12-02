@@ -6,12 +6,13 @@ import { renderPlansPage, mountPlansPage } from '@/blog/plans-page.js';
 import { toView } from '@/blog/plans-lib.js';
 import { enhance } from '@/blog/enhance.js';
 import { loadMine, writeMine } from '@/lib/mine';
+import type { Fx } from '@/server/fx';
 
 type View = ReturnType<typeof toView>;
 
-export default function PlansExplorer({ initial }: { initial: View[] }) {
+export default function PlansExplorer({ initial, fx }: { initial: View[]; fx: Fx | null }) {
   const ref = useRef<HTMLDivElement>(null);
-  const html = useMemo(() => renderPlansPage({ list: initial }), [initial]);
+  const html = useMemo(() => renderPlansPage({ list: initial, fx }), [initial, fx]);
 
   useEffect(() => {
     const root = ref.current!;
@@ -35,7 +36,7 @@ export default function PlansExplorer({ initial }: { initial: View[] }) {
         // 다시 그려도 이미 나타난 부분은 그대로: 화면에 보였던 영역은 등장 애니메이션 없이 바로 보이게
         const seen = window.scrollY + window.innerHeight;
         root.classList.add('no-reveal');
-        root.innerHTML = renderPlansPage({ list, mine: mineIds, open });
+        root.innerHTML = renderPlansPage({ list, mine: mineIds, open, fx });
         root.querySelectorAll<HTMLElement>('[data-reveal], [data-split]').forEach((el) => {
           if (el.getBoundingClientRect().top + window.scrollY < seen) el.classList.add('is-in');
         });
@@ -50,7 +51,7 @@ export default function PlansExplorer({ initial }: { initial: View[] }) {
       alive = false;
       off();
     };
-  }, [initial]);
+  }, [initial, fx]);
 
   return <div ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
 }

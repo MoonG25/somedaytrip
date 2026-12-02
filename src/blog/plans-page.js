@@ -1,11 +1,11 @@
-// 떠날 곳 (홈): 출발 전광판 · "시간 났다!" · 골라줘 · 탑승권 그리드 (moon.log pages/plans.js에서 옮김)
+// 떠날 곳 (홈): 상태 전광판 · 출발 전광판 · 다녀온 여행 사진 · 환율 전광판 · 탑승권 그리드 (moon.log pages/plans.js에서 옮김)
+// '시간 났다!'(남는 날·달·예산으로 언젠가 계획 고르기)와 골라줘는 2026-12-02에 뺐다: 실제로는 날짜가 정해진 여행을 같이 짜는 데 쓰여 고를 계획이 없었다
 // renderPlansPage는 서버에서도 돈다(검색엔진이 읽는 HTML). mountPlansPage는 브라우저에서 움직임을 붙인다.
-import { html, esc, fmtWon, reducedMotion, seoulMonth } from './util.js';
-import { sortPlans, STATUS, totalBudget, fitScore, daysUntil, tripPhase, shownStatus, nights } from './plans-lib.js';
+import { html, esc, fmtDot, reducedMotion } from './util.js';
+import { sortPlans, STATUS, daysUntil, tripPhase, shownStatus } from './plans-lib.js';
 import { createFlapEngine, createBoard, staticFlaps } from './splitflap.js';
 import { ticketHTML, bindTickets } from './ticket.js';
 import { bindTilt } from './enhance.js';
-import { toast } from './toast.js';
 
 const COLUMNS = [
   { key: 'gate', label: 'GATE', ko: '탑승구', len: 2, charset: 'digits', optional: true },
@@ -46,11 +46,39 @@ const staticBoard = (rows) => `
     )
     .join('')}</div>`;
 
-export function renderPlansPage({ list, mine = [], sort = 'status', status = 'all', open = {} }) {
+/* 환율 전광판: 원화로 얼마인지. 내 계획(없으면 목록)이 쓰는 통화는 등이 켜진다 */
+const FX_CHARS = ' 0123456789.,';
+const fxRate = (r) => r.rate.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function fxBoard(fx, list, mineSet = new Set()) {
+  if (!fx?.rows?.length) return '';
+  const pool = list.filter((p) => mineSet.has(p.id));
+  const used = new Set((pool.length ? pool : list).filter((p) => !['done', 'skipped'].includes(tripPhase(p).phase)).map((p) => p.currency));
+  const len = Math.max(...fx.rows.map((r) => fxRate(r).length));
+  const at = new Date(fx.at);
+  const part = (o) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...o }).formatToParts(at).map((x) => [x.type, x.value]));
+  const t = Number.isNaN(at.getTime()) ? null : part({});
+  const when = t ? `${t.month}월 ${t.day}일 ${t.hour}:${t.minute}` : '';
+  return `<section class="container fx-sec">
+  <div class="board fx-board" data-reveal>
+    <header class="board-head">
+      <div class="board-title"><b>EXCHANGE</b><span>환율 · 원</span></div>
+      <small class="fx-at">${when ? `${esc(when)} 기준 · ` : ''}하루 한 번 바뀌어요</small>
+    </header>
+    <ul class="fx-rows" role="list">${fx.rows
+      .map((r) => {
+        const rate = fxRate(r).padStart(len, ' ');
+        return `<li class="fx-row${used.has(r.code) ? ' is-lit' : ''}"><span class="fx-code" data-fx="${esc(r.code)}" data-cs="latin" aria-hidden="true">${staticFlaps(r.code)}</span><span class="fx-name">${esc(r.ko)}${r.unit > 1 ? ` <small>${r.unit}</small>` : ''}</span><span class="fx-rate" data-fx="${rate}" data-cs="${FX_CHARS}" aria-hidden="true">${staticFlaps(rate)}</span><span class="visually-hidden">${esc(r.ko)} ${r.unit > 1 ? `${r.unit} ` : ''}${fxRate(r)}원</span></li>`;
+      })
+      .join('')}</ul>
+    <footer class="board-foot"><a class="mono fx-src" href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></footer>
+  </div>
+</section>`;
+}
+
+export function renderPlansPage({ list, mine = [], sort = 'status', status = 'all', open = {}, fx = null }) {
   const sorted = sortPlans(list, sort);
   const counts = Object.fromEntries(Object.keys(STATUS).map((k) => [k, sorted.filter((p) => shownStatus(p) === k).length]));
   const next = sorted.filter((p) => tripPhase(p).phase === 'before').sort((a, b) => a.target.localeCompare(b.target))[0];
-  const month = seoulMonth();
   const mineSet = new Set(mine);
   // 전광판: 다녀왔거나 안 간 여행은 빼고
   const departing = sorted.filter((p) => !['done', 'skipped'].includes(tripPhase(p).phase));
@@ -102,35 +130,16 @@ export function renderPlansPage({ list, mine = [], sort = 'status', status = 'al
       </button>
     </header>
     <div class="board-body" role="table" aria-label="여행 계획 전광판">${staticBoard((departing.length ? departing : []).slice(0, 12).map(rowOf))}</div>
-    <footer class="board-foot"><span class="board-ticker mono">${next ? `NEXT ▸ ${esc((next.placeEn || next.place).toUpperCase())} · D-${daysUntil(next.target)}` : 'ALL GATES OPEN'} · ${departing.length} PLANS · ARRIVED ${counts.done || 0} · 시간 났다면 아래에서 찾아보세요</span></footer>
+    <footer class="board-foot"><span class="board-ticker mono">${next ? `NEXT ▸ ${esc((next.placeEn || next.place).toUpperCase())} · D-${daysUntil(next.target)}` : 'ALL GATES OPEN'} · ${departing.length} PLANS · ARRIVED ${counts.done || 0}</span></footer>
   </div>
 </section>
 
-<section class="container matcher-sec" ${empty ? 'hidden' : ''}>
-  <form class="matcher" data-reveal>
-    <div class="m-title"><p class="eyebrow">I have time!</p><h2>시간 <em>났다!</em></h2><p class="muted">남는 날, 달, 예산을 넣으면 지금 떠날 수 있는 곳을 찾아요.</p></div>
-    <label class="m-field">
-      <span class="m-label">며칠이나?</span><output class="m-out" name="daysOut">5일</output>
-      <input type="range" name="days" min="1" max="30" value="5" aria-label="남는 날">
-    </label>
-    <div class="m-field">
-      <span class="m-label">언제?</span><output class="m-out" name="monthOut">${month}월</output>
-      <div class="m-months" role="radiogroup" aria-label="떠날 달">
-        ${Array.from({ length: 12 }, (_, i) => `<button type="button" role="radio" data-m="${i + 1}" aria-checked="${i + 1 === month}">${i + 1}</button>`)}
-      </div>
-    </div>
-    <label class="m-field">
-      <span class="m-label">예산은?</span><output class="m-out num" name="budgetOut">${fmtWon(2000000)}</output>
-      <input type="range" name="budget" min="0" max="8000000" step="100000" value="2000000" aria-label="예산">
-    </label>
-    <div class="m-actions">
-      <button class="btn btn--solid" type="submit"><svg viewBox="-10 -8 20 16" aria-hidden="true" style="fill:currentColor;stroke:none"><path d="M8 0 L2 -1.2 L-2 -7 L-4 -7 L-2.2 -1.2 L-6 -1 L-7.6 -3 L-8.6 -3 L-7.8 0 L-8.6 3 L-7.6 3 L-6 1 L-2.2 1.2 L-4 7 L-2 7 L2 1.2 Z"/></svg>갈 수 있는 곳 찾기</button>
-      <button class="btn" type="button" data-pick>🎲 골라줘</button>
-      <button class="link-u faint" type="button" data-reset hidden>전체 보기</button>
-    </div>
-  </form>
-  <p class="matcher-result" aria-live="polite"></p>
+<section class="container trips-album" hidden>
+  <header class="sec-head"><div><p class="eyebrow">Arrived · 다녀온 여행</p><h2>Photo <em>album</em></h2></div></header>
+  <div class="ta-list"></div>
 </section>
+
+${fxBoard(fx, list, mineSet)}
 
 <section class="container plans-list" ${empty ? 'hidden' : ''}>
   <header class="sec-head" data-reveal>
@@ -165,7 +174,6 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
   let all = sortPlans(list, sort);
   let status = 'all';
   let onlyMine = false;
-  let match = null;
   const mineSet = new Set(mine);
 
   /* 전광판: 서버가 그린 정적 글자를 플랩 엔진으로 바꾼다 */
@@ -244,7 +252,7 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
     soundBtn.setAttribute('aria-pressed', String(on));
     soundBtn.setAttribute('aria-label', on ? '전광판 소리 끄기' : '전광판 소리 켜기');
     engine.setSound(on);
-    if (on) showBoard(match ? matched() : visible(), { force: true });
+    if (on) showBoard(visible(), { force: true });
   });
 
   /* 탑승권 그리드: 필터·정렬·적합도 (FLIP) */
@@ -267,20 +275,9 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
     });
   };
 
-  const matched = () =>
-    departing(visible())
-      .map((p) => ({ p, f: fitScore(p, match) }))
-      .filter((x) => x.f.fit)
-      .sort((a, b) => b.f.score - a.f.score || a.p.priority - b.p.priority)
-      .map((x) => x.p);
-
   const renderTickets = () => {
     flip(() => {
-      const order = match
-        ? visible()
-            .map((p) => ({ p, f: fitScore(p, match) }))
-            .sort((a, b) => b.f.fit - a.f.fit || b.f.score - a.f.score)
-        : visible().map((p) => ({ p, f: null }));
+      const order = visible().map((p) => ({ p, f: null }));
       const shown = new Set(order.map((x) => x.p.id));
       const existing = new Map([...tickets.children].map((c) => [c.dataset.slug, c]));
       order.forEach(({ p, f }) => {
@@ -288,8 +285,6 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
         holder.innerHTML = ticketHTML(p, { fit: f, mine: mineSet.has(p.id), open: open[p.id] || 0 });
         const next = holder.firstElementChild;
         next.classList.add('is-in');
-        next.classList.toggle('dim', !!f && !f.fit);
-        if (existing.get(p.id)?.classList.contains('picked')) next.classList.add('picked');
         existing.get(p.id)?.remove();
         tickets.append(next);
       });
@@ -312,98 +307,72 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
       root.querySelectorAll('.plans-tools .chip[data-status]').forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
     }
     renderTickets();
-    showBoard(match ? matched() : visible());
+    showBoard(visible());
   });
   root.querySelector('.sort-field select').addEventListener('change', (e) => {
     sort = e.target.value;
     all = sortPlans(list, sort);
     renderTickets();
-    if (!match) showBoard(visible());
+    showBoard(visible());
   });
 
-  /* 시간 났다! */
-  const form = root.querySelector('.matcher');
-  const result = root.querySelector('.matcher-result');
-  const reset = root.querySelector('[data-reset]');
-  const readForm = () => ({
-    days: Number(form.days.value),
-    month: Number(form.querySelector('[aria-checked="true"]').dataset.m),
-    budget: Number(form.budget.value),
-  });
-  form.addEventListener('input', () => {
-    form.daysOut.value = `${form.days.value}일`;
-    form.budgetOut.value = fmtWon(Number(form.budget.value));
-  });
-  form.querySelector('.m-months').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-m]');
-    if (!b) return;
-    form.querySelectorAll('[data-m]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
-    form.monthOut.value = `${b.dataset.m}월`;
-  });
-  const runMatch = () => {
-    match = readForm();
-    const hits = matched();
-    showBoard(hits, { force: true });
-    renderTickets();
-    reset.hidden = false;
-    if (hits.length) {
-      result.innerHTML = `<b>${hits.length}곳</b>에 지금 떠날 수 있어요. ${match.days}일 · ${match.month}월 · ${fmtWon(match.budget)} 이하`;
-    } else {
-      const near = departing(visible())
-        .map((p) => ({ p, f: fitScore(p, match) }))
-        .sort((a, b) => b.f.score - a.f.score)[0];
-      result.innerHTML = near
-        ? `딱 맞는 곳은 없어요. <b>${esc(near.p.place)}</b>는 ${near.f.missing.join(', ')}이면 갈 수 있어요.`
-        : '계획이 없어요. 먼저 계획을 써 보세요.';
-    }
-    return hits;
-  };
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    runMatch();
-    root.querySelector('.board').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
-  reset.addEventListener('click', () => {
-    match = null;
-    reset.hidden = true;
-    result.textContent = '';
-    showBoard(visible(), { force: true });
-    renderTickets();
-  });
+  /* 환율 전광판: 보일 때 통화·값이 넘어가 멈춘다 (새로 고칠 때마다 다시) */
+  const fxBox = root.querySelector('.fx-board');
+  if (fxBox) {
+    const lines = [...fxBox.querySelectorAll('[data-fx]')].map((el) => {
+      const text = el.dataset.fx;
+      el.textContent = '';
+      return { line: engine.line(el, text.length, el.dataset.cs === 'latin' ? 'latin' : el.dataset.cs), text };
+    });
+    const fio = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      fio.disconnect();
+      lines.forEach(({ line, text }, i) => line.set(text, { delay: 150 + Math.floor(i / 2) * 70, spins: [4, 10], stagger: 30 }));
+    });
+    fio.observe(fxBox);
+    cleanups.push(() => fio.disconnect());
+  }
 
-  /* 골라줘: 첫 줄이 슬롯머신처럼 돌다가 멈춘다 */
-  let spinning = false;
-  root.querySelector('[data-pick]').addEventListener('click', async () => {
-    if (spinning) return;
-    spinning = true;
-    const hits = runMatch();
-    const pool = hits.length ? hits : departing(visible());
-    if (!pool.length) {
-      spinning = false;
-      return;
-    }
-    const weights = pool.map((p) => 1 / Math.sqrt(p.priority || 1));
-    let r = Math.random() * weights.reduce((s, w) => s + w, 0);
-    const winner = pool.find((_, i) => (r -= weights[i]) <= 0) || pool[0];
-    root.querySelector('.board').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    board.setRows([], { force: false });
-    const steps = reducedMotion() ? 1 : 16;
-    for (let i = 0; i < steps; i++) {
-      const p = pool[i % pool.length];
-      board.setRow(0, rowOf(p), { spins: [0, 1], stagger: 4, dur: 34, force: true });
-      await new Promise((res) => setTimeout(res, 70 + Math.pow(i / steps, 3) * 420));
+  /* 다녀온 내 여행: 사진 몇 장과 사진첩·여행기로 가는 길 (내 계획만, 최근 두 개) */
+  const albumSec = root.querySelector('.trips-album');
+  const doneMine = all
+    .filter((p) => mineSet.has(p.id) && tripPhase(p).phase === 'done')
+    .sort((a, b) => String(b.target || '').localeCompare(String(a.target || '')))
+    .slice(0, 2);
+  if (albumSec && doneMine.length) {
+    const ctrl = new AbortController();
+    cleanups.push(() => ctrl.abort());
+    Promise.all(
+      doneMine.map((p) =>
+        fetch(`/api/p/${encodeURIComponent(p.id)}/photos`, { signal: ctrl.signal })
+          .then((r) => (r.ok ? r.json() : { photos: [] }))
+          .then((d) => ({ p, photos: d.photos || [] }))
+          .catch(() => ({ p, photos: [] }))
+      )
+    ).then((trips) => {
       if (!alive) return;
-    }
-    board.setRow(0, rowOf(winner), { spins: [2, 4], stagger: 18, force: true });
-    await new Promise((res) => setTimeout(res, 900));
-    if (!alive) return;
-    toast(`이번엔 ${winner.place} 어때요? 탑승구 ${String(winner.priority).padStart(2, '0')}`, '✈');
-    result.innerHTML = `🎲 <b>${esc(winner.place)}</b>로 정했어요. ${nights(winner.days)} · ${fmtWon(totalBudget(winner))} · <a class="link-u" href="${esc(winner.href)}">계획 보기 →</a>`;
-    const t = tickets.querySelector(`.ticket[data-slug="${CSS.escape(winner.id)}"]`);
-    tickets.querySelectorAll('.ticket.picked').forEach((x) => x.classList.remove('picked'));
-    t?.classList.add('picked');
-    spinning = false;
-  });
+      albumSec.querySelector('.ta-list').innerHTML = trips
+        .map(({ p, photos }) => {
+          const shown = photos.slice(0, 6);
+          const more = photos.length - shown.length;
+          return `<article class="ta-trip">
+            <header class="ta-head">
+              <div><b>${esc(p.title || p.place)}</b><span class="faint">${esc(p.place)}${p.target ? ` · ${fmtDot(p.target)}` : ''}</span></div>
+              <div class="ta-links"><a class="btn btn--sm" href="${esc(p.href)}#review">여행기 쓰기</a><a class="btn btn--sm btn--solid" href="${esc(p.href)}#album">사진첩 →</a></div>
+            </header>
+            ${
+              shown.length
+                ? `<a class="ta-strip" href="${esc(p.href)}#album" aria-label="${esc(p.title || p.place)} 사진 ${photos.length}장">${shown
+                    .map((ph, i) => `<span class="ta-ph${i === shown.length - 1 && more > 0 ? ' has-more' : ''}"><img src="${esc(ph.thumb)}" alt="" loading="lazy" decoding="async">${i === shown.length - 1 && more > 0 ? `<b>+${more}</b>` : ''}</span>`)
+                    .join('')}</a>`
+                : `<a class="ta-empty" href="${esc(p.href)}#album">아직 사진이 없어요. 여행 사진을 올려 보세요 →</a>`
+            }
+          </article>`;
+        })
+        .join('');
+      albumSec.hidden = false;
+    });
+  }
 
   // 처음 보는 '다녀옴' 탑승권엔 도착 도장이 쾅 찍힌다
   try {

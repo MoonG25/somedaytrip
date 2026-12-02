@@ -1,4 +1,5 @@
 // e2e 공용 도우미: 장소 검색 고정 응답 · 계획 만들기 · 탑승 · 일정 추가 · 가입
+import { withExif } from './exif';
 import { test as base, expect, type Page, type BrowserContext } from '@playwright/test';
 
 type Hit = { name: string; en?: string; address?: string; country?: string; countryCode?: string; city?: string; lat: number; lng: number; kind: 'region' | 'poi'; source: string };
@@ -172,3 +173,36 @@ export function collectErrors(page: Page) {
   page.on('pageerror', (e) => errs.push(e.message));
   return errs;
 }
+
+/* ---------- 다녀온 여행 만들기 (여행기·사진 테스트) ---------- */
+const seoulDay = (n: number) => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(Date.now())) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** 승객이 날짜를 지난주로 고치자고 하고 기장이 반영 → 다녀온 여행 */
+export async function finishTrip(page: Page, browser: import('@playwright/test').Browser, url: string) {
+  const { page: g, ctx } = await newPerson(browser);
+  await boardAsGuest(g, url, '민지');
+  await g.click('text=정보 고치자고 하기');
+  await g.locator('.sdt-modal[open] input[type=date]').fill(seoulDay(-6));
+  await g.locator('.sdt-modal[open] input[type=number]').first().fill('3');
+  await g.locator('.sdt-modal[open] input[placeholder="예: 민지"]').fill('민지');
+  await g.locator('.sdt-modal[open] button[type=submit]').click();
+  await expect(g.locator('.meta-pend li').first()).toBeVisible();
+  await ctx.close();
+  await page.goto(url);
+  while (await page.locator('.meta-pend li button:has-text("반영")').count()) {
+    const n = await page.locator('.meta-pend li').count();
+    await page.locator('.meta-pend li button:has-text("반영")').first().click();
+    await expect(page.locator('.meta-pend li')).toHaveCount(n - 1);
+  }
+}
+
+/** 사진첩에 단색 사진 한 장 (i번째, 사진 정보에 찍은 시각·위치) */
+export async function uploadPhoto(page: Page, browser: import('@playwright/test').Browser, color: string, i: number) {
+  const p2 = await browser.newPage();
+  await p2.setContent(`<div style="width:640px;height:480px;background:${color}"></div>`);
+  const raw = await p2.screenshot({ type: 'jpeg', clip: { x: 0, y: 0, width: 640, height: 480 } });
+  await p2.close();
+  await page.locator('#album .album-up input').setInputFiles({ name: `p${i}.jpg`, mimeType: 'image/jpeg', buffer: withExif(raw, { date: `${seoulDay(-5).replace(/-/g, ':')} 1${i}:00:00`, offset: '+09:00', lat: 35.71, lng: 139.79 }) });
+  await expect(page.locator('#album .eyebrow')).toContainText(`${i + 1}장`);
+}
+

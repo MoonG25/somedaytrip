@@ -117,23 +117,6 @@ export function sortPlans(list, mode = 'status') {
   return [...list].sort(by[mode] || by.status);
 }
 
-/* ---------- "시간 났다!" 적합도 ---------- */
-const monthGap = (months, m) => Math.min(...months.map((x) => Math.min(Math.abs(x - m), 12 - Math.abs(x - m))));
-
-export function fitScore(p, { days, month, budget }) {
-  const total = totalBudget(p);
-  const dayFit = p.days <= days ? 1 : Math.max(0, 1 - (p.days - days) / p.days);
-  const gap = p.months?.length ? monthGap(p.months, month) : 0;
-  const monthFit = gap === 0 ? 1 : gap === 1 ? 0.5 : 0;
-  const budgetFit = total <= budget ? 1 : Math.max(0, 1 - (total - budget) / total);
-  const score = Math.round((dayFit * 0.4 + monthFit * 0.35 + budgetFit * 0.25) * 100);
-  const missing = [];
-  if (dayFit < 1) missing.push(`+${p.days - days}일`);
-  if (monthFit < 1) missing.push(`${p.months.slice(0, 3).join('·')}월이 좋아요`);
-  if (budgetFit < 1) missing.push(`+${Math.ceil((total - budget) / 10000)}만 원`);
-  return { score, fit: dayFit === 1 && monthFit === 1 && budgetFit === 1, missing };
-}
-
 /* ---------- 동선 최적화: 최근접 이웃으로 시작해 2-opt로 다듬기 ---------- */
 export const routeKm = (stops) => stops.slice(1).reduce((s, x, i) => s + haversine(stops[i].coords, x.coords), 0);
 

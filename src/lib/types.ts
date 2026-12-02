@@ -83,7 +83,7 @@ export interface PlanInfo {
   travelers: number;
   /** 입력한 그대로의 예산 항목 */
   budgetItems: BudgetItem[];
-  /** 1인 기준 예산 (budgetItems에서 서버가 계산한다. 탑승권·"시간 났다!"·도넛이 쓴다) */
+  /** 1인 기준 예산 (budgetItems에서 서버가 계산한다. 탑승권·도넛이 쓴다) */
   budget: Record<string, number>;
   checklist: [string, boolean][];
   /** 지도·참고 링크 (구글맵 리스트 공유 등) */
@@ -169,6 +169,18 @@ export interface Bundle {
 }
 
 /** 여행 사진첩의 사진 한 장 (화면에 넘기는 모양) */
+/** 여행기 한 편 (사람마다 한 편). 본문의 [[사진:id]] 줄은 사진첩 사진 */
+export interface Review {
+  id: string;
+  authorName: string;
+  title: string;
+  body: string;
+  createdAt: number;
+  updatedAt: number;
+  /** 지금 보는 사람이 쓴 글 */
+  mine?: boolean;
+}
+
 export interface Photo {
   id: string;
   /** 큰 사진 주소 */

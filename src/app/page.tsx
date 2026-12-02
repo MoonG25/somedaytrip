@@ -1,6 +1,7 @@
 import PlansExplorer from '@/components/PlansExplorer';
 import MoveDevices from '@/components/MoveDevices';
 import { repo } from '@/server';
+import { getFx } from '@/server/fx';
 import { toView } from '@/blog/plans-lib.js';
 import { SITE } from '@/lib/site';
 
@@ -8,7 +9,7 @@ import { SITE } from '@/lib/site';
 export const revalidate = 60;
 
 export default async function Home() {
-  const list = (await repo().listPublic(60)).map((b) => toView(b.plan, b.items));
+  const [list, fx] = await Promise.all([repo().listPublic(60).then((rows) => rows.map((b) => toView(b.plan, b.items))), getFx()]);
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
@@ -21,7 +22,7 @@ export default async function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <PlansExplorer initial={list} />
+      <PlansExplorer initial={list} fx={fx} />
       <MoveDevices />
     </>
   );

@@ -1,5 +1,5 @@
 // 홈 · 내 계획(브라우저 저장 + 쿠키 백업) · 지갑 알림 · 검색용 HTML · 반복 새로고침 없음
-import { test, expect, createPlan, newPerson, boardAsGuest, collectErrors } from './fixtures';
+import { test, expect, createPlan, newPerson, boardAsGuest, collectErrors, finishTrip, uploadPhoto } from './fixtures';
 
 test('홈: 서버가 그린 글자 · 예시 계획 없음', async ({ page, request }) => {
   const errs = collectErrors(page);
@@ -74,4 +74,27 @@ test('홈 첫 화면: 상태 전광판은 소개 글 오른쪽 끝, 여섯 칸 �
   await expect(dream).toHaveClass(/is-lit/);
   const n = (await dream.locator('.visually-hidden').textContent())!.replace('개', '');
   await expect.poll(() => dream.locator('.flap .fh-t:not(.fold-t) i').allTextContents().then((a) => String(Number(a.join(''))))).toBe(n);
+});
+
+test('홈: 다녀온 내 여행은 사진 몇 장과 사진첩·여행기로 가는 길, \'시간 났다!\'는 없다', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const { url, id } = await createPlan(page, { place: '도쿄' });
+  await finishTrip(page, browser, url);
+  await uploadPhoto(page, browser, '#e66', 0);
+  await uploadPhoto(page, browser, '#69c', 1);
+  await page.goto('/');
+  const sec = page.locator('.trips-album');
+  await expect(sec).toBeVisible({ timeout: 20_000 });
+  const trip = sec.locator('.ta-trip').filter({ has: page.locator(`a[href*="/p/${id}/"]`) });
+  await expect(trip.locator('.ta-ph img')).toHaveCount(2);
+  await expect(trip.getByRole('link', { name: '사진첩 →' })).toHaveAttribute('href', new RegExp(`/p/${id}/.*#album$`));
+  await expect(trip.getByRole('link', { name: '여행기 쓰기' })).toHaveAttribute('href', new RegExp(`/p/${id}/.*#review$`));
+  await expect(page.locator('.matcher')).toHaveCount(0);
+  await expect(page.locator('[data-pick]')).toHaveCount(0);
+  // 다른 사람(내 계획이 아님)에게는 이 여행 사진이 홈에 나오지 않는다
+  const { page: g, ctx } = await newPerson(browser);
+  await g.goto('/');
+  await g.waitForTimeout(1500);
+  await expect(g.locator(`.trips-album a[href*="/p/${id}/"]`)).toHaveCount(0);
+  await ctx.close();
 });

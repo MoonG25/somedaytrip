@@ -13,7 +13,9 @@ import PlanShell from '@/components/collab/PlanShell';
 import BudgetBoard from '@/components/collab/BudgetBoard';
 import PhotoAlbum from '@/components/collab/PhotoAlbum';
 import PackingSim from '@/components/collab/PackingSim';
+import TripReviews from '@/components/collab/TripReviews';
 import { photoDb, toPhoto } from '@/server/photos';
+import { reviewDb, toReview } from '@/server/reviews';
 import { ago } from '@/components/collab/util';
 import { opCounts } from '@/lib/proposals';
 import { pendingMeta, isBudgetOp } from '@/lib/meta';
@@ -76,6 +78,15 @@ export default async function PlanPage({ params }: Props) {
   const shots = (await photoDb().list(id)).map((r) => toPhoto(r, me));
   const phase = tripPhase(b.plan).phase;
   const albumOpen = shots.length > 0 || phase === 'during' || phase === 'done';
+  // 여행기: 사진첩이 열리면(여행 중·다녀옴) 같이 열린다. 이미 쓴 글이 있으면 늘
+  // (여행기 저장소를 못 읽어도 계획 화면은 그린다)
+  const reviews = await reviewDb()
+    .list(id)
+    .then((rows) => rows.map((r) => toReview(r, me)))
+    .catch((e) => {
+      console.error('[reviews]', e);
+      return [];
+    });
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -103,6 +114,7 @@ export default async function PlanPage({ params }: Props) {
         <LegacyBlock html={renderPlanStory(p, { nowMonth })} plan={p} owner={owner} />
       </PlanShell>
       {albumOpen ? <PhotoAlbum plan={b.plan} owner={owner} initial={shots} /> : null}
+      {albumOpen || reviews.length ? <TripReviews plan={b.plan} owner={owner} initial={reviews} photos={shots} /> : null}
       <section className="container plan-prep">
         <LegacyBlock html={renderPrep(p, { owner })} plan={p} owner={owner} />
         <BudgetBoard plan={b.plan} owner={owner} pending={pendingMeta(pending).filter((x) => isBudgetOp(x.op) || (x.op.type === 'info' && x.op.field === 'travelers'))} mine={mine} />

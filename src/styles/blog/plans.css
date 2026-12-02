@@ -433,116 +433,183 @@
   to { transform: translateX(-100%); }
 }
 
-/* ---------- 시간 났다! ---------- */
-.matcher-sec {
-  padding-top: clamp(28px, 4vw, 48px);
+/* ---------- 다녀온 여행: 사진 몇 장 · 사진첩 · 여행기 ---------- */
+.trips-album {
+  padding-top: clamp(48px, 7vw, 88px);
 }
-.matcher {
+.ta-list {
   display: grid;
-  grid-template-columns: 1.1fr 1fr 1.3fr 1fr auto;
-  gap: 22px;
-  align-items: end;
-  padding: clamp(20px, 2.6vw, 30px);
+  gap: 18px;
+}
+.ta-trip {
+  display: grid;
+  gap: 14px;
+  padding: clamp(16px, 2vw, 22px);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: var(--paper-2);
+  background: var(--paper);
 }
-.m-title h2 {
-  font-size: 32px;
-  font-weight: 800;
-  letter-spacing: -0.05em;
-  margin: 4px 0 6px;
+.ta-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
-.m-title h2 em {
-  font-style: normal;
-  color: var(--accent);
-}
-.m-title p {
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-.m-field {
+.ta-head > div:first-child {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 10px 8px;
-  align-items: baseline;
+  gap: 2px;
+  min-width: 0;
 }
-.m-field > :last-child {
-  grid-column: 1 / -1;
+.ta-head b {
+  font-size: 18px;
 }
-.m-label {
+.ta-head span {
   font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-2);
 }
-.m-out {
-  font-family: var(--font-serif);
-  font-size: 26px;
-  line-height: 1;
-}
-.m-field input[type='range'] {
-  width: 100%;
-  accent-color: var(--accent);
-}
-.m-months {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
-}
-.m-months button {
-  height: 28px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  transition: background-color 0.25s, color 0.25s, border-color 0.25s;
-}
-.m-months button:hover {
-  border-color: var(--line-strong);
-}
-.m-months button[aria-checked='true'] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
-}
-.m-actions {
-  display: grid;
+.ta-links {
+  display: flex;
   gap: 8px;
-  justify-items: stretch;
 }
-.m-actions .btn svg {
-  width: 18px;
-  height: 18px;
+.ta-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
 }
-.matcher-result {
-  min-height: 1.7em;
-  margin-top: 14px;
-  font-size: 15px;
+.ta-ph {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--field);
+}
+.ta-ph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s var(--ease-out);
+}
+.ta-strip:hover .ta-ph img {
+  transform: scale(1.04);
+}
+.ta-ph.has-more::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.45);
+}
+.ta-ph b {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 20px;
+}
+.ta-empty {
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--field);
+  font-size: 14px;
   color: var(--ink-2);
 }
-.matcher-result b {
-  color: var(--ink);
+@media (max-width: 620px) {
+  .ta-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ta-links {
+    width: 100%;
+  }
+  .ta-links .btn {
+    flex: 1;
+  }
 }
-@media (max-width: 1100px) {
-  .matcher {
-    grid-template-columns: 1fr 1fr;
+
+/* ---------- 환율 전광판 (공항 환전소처럼) ---------- */
+.fx-sec {
+  padding-top: clamp(48px, 7vw, 88px);
+}
+.fx-board .board-head {
+  flex-wrap: wrap;
+}
+.fx-at {
+  margin-left: auto;
+  font-size: 12px;
+  color: #8f8770;
+}
+.fx-rows {
+  --fw: 20px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(20px, 4vw, 56px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fx-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid rgb(255 255 255 / 0.06);
+}
+.fx-rows > :nth-child(-n + 2) {
+  border-top: 0;
+}
+.fx-code,
+.fx-rate {
+  display: flex;
+  gap: 2px;
+}
+.fx-rows .flap {
+  --fw: inherit;
+}
+.fx-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #8f8770;
+}
+.fx-name small {
+  font-size: 11px;
+  opacity: 0.8;
+}
+/* 내 여행이 쓰는 통화는 등이 켜진다 */
+.fx-row.is-lit .fx-name {
+  color: #d9cfae;
+}
+.fx-row.is-lit .fx-code .flap {
+  color: #ffd27a;
+}
+.fx-row:not(.is-lit) .fx-rate .flap {
+  color: #cbbf98;
+}
+.fx-src {
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: #8f8770;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 900px) {
+  .fx-rows {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .m-title,
-  .m-actions {
-    grid-column: 1 / -1;
-  }
-  .m-actions {
-    grid-template-columns: 1fr 1fr auto;
-    align-items: center;
+  .fx-rows > :nth-child(2) {
+    border-top: 1px solid rgb(255 255 255 / 0.06);
   }
 }
 @media (max-width: 620px) {
-  .matcher {
-    grid-template-columns: 1fr;
+  .fx-rows {
+    --fw: 17px;
   }
-  .m-actions {
-    grid-template-columns: 1fr 1fr;
-  }
+}
+
+@media (max-width: 620px) {
   .plans-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
