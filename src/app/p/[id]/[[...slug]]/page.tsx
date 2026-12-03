@@ -14,6 +14,7 @@ import BudgetBoard from '@/components/collab/BudgetBoard';
 import PhotoAlbum from '@/components/collab/PhotoAlbum';
 import PackingSim from '@/components/collab/PackingSim';
 import TripReviews from '@/components/collab/TripReviews';
+import TodayNext from '@/components/collab/TodayNext';
 import { photoDb, toPhoto } from '@/server/photos';
 import { reviewDb, toReview } from '@/server/reviews';
 import { ago } from '@/components/collab/util';
@@ -111,8 +112,10 @@ export default async function PlanPage({ params }: Props) {
   return (
     <article className={`plan tone-${p.status}`}>
       {p.visibility === 'public' ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} /> : null}
+      {/* 여행 중에는 탑승권보다 먼저 오늘 · 다음 일정 */}
+      {phase === 'during' ? <TodayNext plan={b.plan} items={b.items} now={Date.now()} /> : null}
       <LegacyBlock html={renderPlanHero(p, { owner, nowMonth })} plan={p} owner={owner} />
-      <PlanShell plan={b.plan} items={b.items} owner={owner} open={open.length} proposals={b.proposals.length} pending={pending} mine={mine} account={user ? { nick: user.nick, owns: byAccount, saved } : null}>
+      <PlanShell plan={b.plan} items={b.items} owner={owner} during={phase === 'during'} open={open.length} proposals={b.proposals.length} pending={pending} mine={mine} account={user ? { nick: user.nick, owns: byAccount, saved } : null}>
         <LegacyBlock html={renderPlanStory(p, { nowMonth })} plan={p} owner={owner} />
       </PlanShell>
       {albumOpen ? <PhotoAlbum plan={b.plan} owner={owner} initial={shots} /> : null}

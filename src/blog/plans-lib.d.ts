@@ -25,3 +25,6 @@ export function viaText(p: { via?: { name: string }[] }): string;
 export type TripPhase = { phase: 'someday' } | { phase: 'before'; d: number } | { phase: 'during'; day: number; days: number } | { phase: 'done'; auto: boolean } | { phase: 'skipped' };
 export function tripPhase(p: { status: string; target: string | null; days?: number }): TripPhase;
 export function shownStatus(p: { status: Plan['status']; target: string | null; days?: number }): Plan['status'];
+export function localNow(now?: number, tz?: string): { date: string; time: string };
+export type NextUp = { day: number; days: number; date: string; time: string; next: Item | null; after: Item | null; from: Item | null; ended: boolean };
+export function nextUp(items: Item[], plan: { target: string | null; days?: number; tz?: string }, now?: number): NextUp | null;

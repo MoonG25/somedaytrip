@@ -40,8 +40,9 @@ test('여행 중: 탑승권에 출국 도장, 머리에 DAY, 오늘 날짜에 TO
   await expect(page.locator('#day-1 .day-stamp.is-done')).toContainText('다녀옴');
   await expect(page.locator('#day-2 .day-stamp.is-today')).toContainText('TODAY');
   await expect(page.locator('#day-3 .day-stamp')).toHaveCount(0);
-  // '오늘 일정 보기'는 오늘 날짜로
-  await expect(hero.locator('a.btn')).toHaveAttribute('href', '#day-2');
+  // 오늘 일정으로 가는 링크는 탑승권 위 '오늘' 칸에 하나만 (오늘 적은 일정이 없으면 한 줄)
+  await expect(page.locator('.today-line')).toContainText('DAY 02');
+  await expect(page.locator('a', { hasText: '오늘 일정 보기' })).toHaveCount(0);
   // 승객 화면도 같다
   await g.reload();
   await expect(g.locator('.ticket--big .tk-stamp--trip')).toBeVisible();

@@ -175,7 +175,7 @@ export function collectErrors(page: Page) {
 }
 
 /* ---------- 다녀온 여행 만들기 (여행기·사진 테스트) ---------- */
-const seoulDay = (n: number) => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(Date.now())) + n * 86_400_000).toISOString().slice(0, 10);
+export const seoulDay = (n: number) => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(Date.now())) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** 승객이 날짜를 지난주로 고치자고 하고 기장이 반영 → 다녀온 여행 */
 export async function finishTrip(page: Page, browser: import('@playwright/test').Browser, url: string) {

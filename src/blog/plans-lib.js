@@ -98,6 +98,61 @@ export function tripPhase(p) {
 /** 보여 줄 상태: 일정이 다 지났으면 저장된 상태(예약 완료 등)와 상관없이 '다녀옴' */
 export const shownStatus = (p) => (tripPhase(p).phase === 'done' ? 'done' : p.status);
 
+/** 그 시간대의 지금: 날짜 'YYYY-MM-DD'와 시각 'HH:MM' (시간대 이름이 틀리면 서울) */
+export function localNow(now = Date.now(), tz = HOME.tz) {
+  const fmt = (zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now));
+  let parts;
+  try {
+    parts = fmt(tz || HOME.tz);
+  } catch {
+    parts = fmt(HOME.tz);
+  }
+  const g = (t) => parts.find((x) => x.type === t)?.value ?? '00';
+  return { date: `${g('year')}-${g('month')}-${g('day')}`, time: `${g('hour')}:${g('minute')}` };
+}
+
+/**
+ * 여행 중 '다음 일정' (지금은 계획의 시간대 plan.tz로 잰다)
+ *  - 오늘 = 여행지 날짜 - 출발일 + 1. 여행 기간 밖이면 null
+ *  - 그날 일정을 순서(order)대로 놓고, 시각이 이미 지난 일정 중 가장 뒤에 있는 것의 바로 다음이 '다음'.
+ *    그래서 시각 없는 일정(이동 구간 등)도 지난 일정 바로 뒤에 있으면 '다음'이 된다.
+ *    시각이 지난 일정이 없으면(시각이 없는 날 포함) 그날 첫 일정
+ *  - 시각이 지금과 같은 일정은 아직 '다음'이다 (지금 시작)
+ *  - 마지막 일정까지 시각이 지났으면 next: null · ended: true. 오늘 일정이 아예 없으면 ended: false
+ *  - from: '다음'까지 가는 출발지 = 그 앞에서 장소가 있는 마지막 일정 (그날 첫 일정이면 전날 마지막 장소). 일정 화면의 길찾기와 같다
+ *  - after: 그다음 일정
+ */
+export function nextUp(items, plan, now = Date.now()) {
+  if (!plan?.target) return null;
+  const { date, time } = localNow(now, plan.tz);
+  const day = Math.round(dayNum(date) - dayNum(plan.target)) + 1;
+  const days = Math.max(1, plan.days || 1);
+  if (day < 1 || day > days) return null;
+  const byOrder = (a, b) => a.order - b.order;
+  const list = items.filter((it) => it.day === day).sort(byOrder);
+  let last = -1;
+  list.forEach((it, i) => {
+    if (it.time && it.time < time) last = i;
+  });
+  let i = last + 1;
+  // 시각을 순서와 다르게 적었어도 아직 안 온 시각이 남았으면 그중 가장 이른 것
+  if (i >= list.length) {
+    const later = list.filter((it) => it.time && it.time >= time).sort((a, b) => a.time.localeCompare(b.time))[0];
+    if (later) i = list.indexOf(later);
+  }
+  const next = list[i] || null;
+  let from = null;
+  if (next) {
+    for (let k = i - 1; k >= 0 && !from; k--) if (list[k].place) from = list[k];
+    for (let d = day - 1; d >= 1 && !from; d--) {
+      const l = items.filter((it) => it.day === d && it.place).sort(byOrder);
+      if (l.length) from = l[l.length - 1];
+    }
+  }
+  const after = next && i > last ? list[i + 1] || null : null;
+  return { day, days, date, time, next, after, from, ended: !next && list.length > 0 };
+}
+
 /** 국가 코드 → 국기 이모지 */
 export const flagOf = (cc = '') =>
   cc.length === 2 ? String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '🏳️';

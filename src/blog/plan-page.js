@@ -32,8 +32,7 @@ export function renderPlanHero(p, { owner = false, nowMonth }) {
       <div class="count-trip">
         <span class="trip-stamp" aria-hidden="true"><em>DEPARTED</em><b class="mono">${fmtDot(p.target).slice(5)}</b><small>출국</small></span>
         <div><strong class="h-serif">DAY ${String(t.day).padStart(2, '0')}<small> / ${String(t.days).padStart(2, '0')}</small></strong><p>${t.day === 1 ? '오늘 출발이에요. 좋은 여행 되세요.' : t.day === t.days ? '오늘이 마지막 날이에요.' : `여행 ${t.day}일째예요.`}</p></div>
-      </div>
-      <a class="btn btn--solid btn--sm" href="#day-${t.day}">오늘 일정 보기 ↓</a>`;
+      </div>`;
   } else if (mode === 'count') {
     aside = `<p class="eyebrow">Countdown · 출발까지</p>
       <div class="count-flaps" role="timer" aria-label="출발까지 ${d}일">

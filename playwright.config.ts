@@ -22,9 +22,12 @@ export default defineConfig({
     timezoneId: 'Asia/Seoul',
   },
   projects: [
-    { name: 'chromium', testIgnore: /iphone(-[a-z]+)?\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
+    { name: 'chromium', testIgnore: /(iphone|fold)(-[a-z]+)?\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } },
     // 아이폰 사파리 엔진(WebKit)으로만 나는 배치 문제를 본다 (크롬에서는 멀쩡한 넘침 등)
     { name: 'iphone', testMatch: /iphone(-[a-z]+)?\.spec\.ts/, use: { ...devices['iPhone 15'] } },
+    // 기장의 휴대폰 갤럭시 Z 폴드8 (Playwright에 폴드8 설정이 없어 폴드7 설정에 폴드8 추정 크기: 접음 416×657, 펼침 816×616, 배율 3, 브라우저 막대 76px 뺌)
+    { name: 'fold-cover', testMatch: /fold(-[a-z]+)?\.spec\.ts/, use: { ...devices['Galaxy Z Fold 7 Cover'], viewport: { width: 416, height: 581 }, screen: { width: 416, height: 657 }, deviceScaleFactor: 3 } },
+    { name: 'fold-open', testMatch: /fold(-[a-z]+)?\.spec\.ts/, use: { ...devices['Galaxy Z Fold 7'], viewport: { width: 816, height: 540 }, screen: { width: 816, height: 616 }, deviceScaleFactor: 3 } },
     // 맥 사파리에서도 커서가 어디서나 하나인지 (창 안에서 커서가 사라진 적이 있다)
     { name: 'safari', testMatch: /cursor\.spec\.ts/, use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 900 } } },
   ],

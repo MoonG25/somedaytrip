@@ -24,6 +24,7 @@ export default function PlanShell({
   plan,
   items,
   owner: isOwner,
+  during = false,
   open: _open,
   proposals = 0,
   pending = [],
@@ -34,6 +35,8 @@ export default function PlanShell({
   plan: Plan;
   items: Item[];
   owner: boolean;
+  /** 여행 중: 준비 보드는 숨긴다 (오늘 일정은 탑승권 위의 TodayNext) */
+  during?: boolean;
   open: number;
   proposals?: number;
   pending?: Proposal[];
@@ -332,7 +335,7 @@ export default function PlanShell({
           </div>
         </div>
       ) : null}
-      {owner ? <PrepBoard plan={plan} items={items} proposals={proposals} onShare={() => setModal('share')} /> : null}
+      {owner && !during ? <PrepBoard plan={plan} items={items} proposals={proposals} onShare={() => setModal('share')} /> : null}
       <MetaPanel plan={plan} owner={owner} pending={pending} mine={mine} />
       <PlanLinks plan={plan} owner={owner} />
       {children}
