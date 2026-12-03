@@ -1,6 +1,7 @@
 // 탑승권 카드: 위조방지 무늬, 항로 위를 나는 비행기, 홀로그램, 찢어지는 스텁 (moon.log ui/ticket.js에서 옮김)
+// 2026-12-03: 여권·공연 티켓의 보안 인쇄를 더했다 — 무지개 인쇄, 홀로그램 필름·씰, 미세 문자, 빨간 일련번호, 다녀온 표의 마스킹테이프 (ticket-foil.css)
 // ticketHTML 등 문자열 함수는 서버에서도 돈다. bindTickets만 브라우저 전용.
-import { esc, fmtDot, fmtWon, clamp, easeOutCubic, reducedMotion, seoulMonth } from './util.js';
+import { esc, fmtDot, fmtWon, clamp, easeOutCubic, reducedMotion, seoulMonth, hashStr } from './util.js';
 import { STATUS, SCOPE, totalBudget, travelField, daysUntil, tripPhase, shownStatus, flagOf, nights, readiness, guilloche, barcode, ARC_PATH, sceneUrl, ticketKind, viaText } from './plans-lib.js';
 
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -41,6 +42,21 @@ export function readyRing(pct, size = 44) {
 }
 
 
+// 다녀온 표를 다이어리에 붙이는 마스킹테이프 색 (장마다 하나)
+const TAPES = ['#efc3c0', '#bfdccb', '#c6d3ef', '#efdc9f', '#d9c9ec'];
+
+/** 보안 인쇄 조각: 빨간 일련번호(계획 주소가 드러나지 않게 해시로), 미세 문자, 테이프 색 */
+function security(p, tk) {
+  const h = hashStr('sdt-no:' + (p.id || p.slug || p.title || ''));
+  const head = /^[A-Z]{2}/.test(tk.to) ? tk.to.slice(0, 2) : 'SD';
+  const line = `SOMEDAYTRIP·${tk.from[0]}→${tk.to}·${p.target ? fmtDot(p.target) : 'SOMEDAY'}·`;
+  return {
+    serial: `${head} ${String(h % 1000000).padStart(6, '0')}`,
+    micro: line.repeat(12),
+    tape: TAPES[(h >>> 4) % TAPES.length],
+  };
+}
+
 export function ticketHTML(p, { big = false, fit = null, mine = false, preview = false, open = 0 } = {}) {
   // 일정이 다 지났으면 저장된 상태와 상관없이 다녀옴으로 보인다
   const shown = shownStatus(p);
@@ -53,10 +69,14 @@ export function ticketHTML(p, { big = false, fit = null, mine = false, preview =
   const chip = `${p.sample ? '예시 · ' : ''}${p.scope !== 'abroad' ? `${SCOPE[p.scope].ko} · ` : ''}${tripPhase(p).phase === 'during' ? '여행 중' : st.ko}`;
   const tk = ticketKind(p);
   const via = viaText(p);
+  const sec = security(p, tk);
+  // 다녀온 표는 다이어리에 붙인 것처럼 마스킹테이프 (큰 표는 두 장)
+  const tape = shown === 'done' ? `<span class="tk-tape" style="--tape:${sec.tape}" aria-hidden="true"></span>${big ? `<span class="tk-tape tk-tape--b" style="--tape:${sec.tape}" aria-hidden="true"></span>` : ''}` : '';
   return `<article class="ticket tone-${shown}${big ? ' ticket--big' : ''}${mine ? ' is-mine' : ''}" data-slug="${esc(p.id)}"${big ? '' : ' data-reveal'}>
-    <a ${preview ? 'tabindex="-1" aria-hidden="true"' : `href="${esc(p.href)}"`} class="ticket-link" data-tilt="6" data-cursor="${big || preview ? '' : shown === 'done' ? '추억' : '탑승'}" aria-label="${esc(p.title)} 계획 보기${shown === 'done' ? ' (다녀옴)' : shown === 'skipped' ? ' (안 감)' : ''}">
+    <a ${preview ? 'tabindex="-1" aria-hidden="true"' : `href="${esc(p.href)}"`} class="ticket-link" data-tilt="6" data-holo data-cursor="${big || preview ? '' : shown === 'done' ? '추억' : '탑승'}" aria-label="${esc(p.title)} 계획 보기${shown === 'done' ? ' (다녀옴)' : shown === 'skipped' ? ' (안 감)' : ''}">
       <div class="tk-main">
         ${guilloche(p.id)}
+        <span class="tk-lam" aria-hidden="true"><i></i></span>
         <header class="tk-head">
           <span class="tk-brand mono">${tk.brand}</span>
           ${fit ? `<span class="tk-fit${fit.fit ? ' ok' : ''}">${fit.fit ? '딱 맞아요 ' : '적합 '}${fit.score}%</span>` : ''}
@@ -74,24 +94,28 @@ export function ticketHTML(p, { big = false, fit = null, mine = false, preview =
           ${via ? `<p class="tk-via" title="${esc(via)}"><em>via</em> ${esc(via)}</p>` : ''}
         </div>
         <${big ? 'h1' : 'h3'} class="tk-title"><span class="tk-flag" aria-hidden="true">${p.scope === 'abroad' || p.countryCode ? flagOf(p.countryCode) : SCOPE[p.scope].icon}</span><span class="tk-name">${esc(p.title)}</span>${big ? '' : stamp}</${big ? 'h1' : 'h3'}>
-        <dl class="tk-fields">
+        <dl class="tk-fields" data-micro="${esc(sec.micro)}">
           <div><dt>출발</dt><dd>${p.target ? fmtDot(p.target) : '언젠가'}</dd></div>
           <div><dt>기간${(p.travelers || 1) > 1 ? ` · ${p.travelers}명` : ''}</dt><dd>${nights(p.days)}</dd></div>
           <div><dt>예산${(p.travelers || 1) > 1 ? ' · 1인' : ''}</dt><dd class="num">${fmtWon(totalBudget(p))}</dd></div>
           <div><dt>${tf.dt}</dt><dd>${tf.dd}</dd></div>
         </dl>
         ${big ? stamp : ''}
+        <span class="tk-serial mono" aria-hidden="true">No. ${sec.serial}</span>
       </div>
       <div class="tk-stub">
         <img class="tk-photo" src="${planCover(p)}" alt="" loading="lazy" decoding="async">
+        <i class="tk-thread" aria-hidden="true"></i>
         <div class="tk-gate"><span class="eyebrow">Gate</span><b class="mono">${String(p.priority ?? 0).padStart(2, '0')}</b></div>
         <div class="tk-dday"><b class="h-serif">${dd.big}</b><span>${dd.small}</span></div>
         <div class="tk-ready">${readyRing(ready.pct)}<span>준비</span></div>
         ${barcode(p.id)}
+        <span class="tk-seal" aria-hidden="true"><i class="tk-seal-foil"></i><b>${/^[A-Z]{3}$/.test(tk.to) ? tk.to : '✦'}</b></span>
       </div>
       <span class="glare"></span>
       <span class="tk-holo" aria-hidden="true"></span>
     </a>
+    ${tape}
   </article>`;
 }
 

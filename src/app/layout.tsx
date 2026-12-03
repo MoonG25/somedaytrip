@@ -15,6 +15,7 @@ import '@/styles/composer-window.css';
 import '@/styles/album.css';
 import '@/styles/timeline.css';
 import '@/styles/stamps.css';
+import '@/styles/ticket-foil.css';
 import '@/styles/packing.css';
 import '@/styles/reviews.css';
 import Chrome from '@/components/Chrome';

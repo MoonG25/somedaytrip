@@ -5,7 +5,7 @@ import { html, esc, fmtDot, reducedMotion } from './util.js';
 import { sortPlans, STATUS, daysUntil, tripPhase, shownStatus } from './plans-lib.js';
 import { createFlapEngine, createBoard, staticFlaps } from './splitflap.js';
 import { ticketHTML, bindTickets } from './ticket.js';
-import { bindTilt } from './enhance.js';
+import { bindTilt, bindHolo } from './enhance.js';
 
 const COLUMNS = [
   { key: 'gate', label: 'GATE', ko: '탑승구', len: 2, charset: 'digits', optional: true },
@@ -294,6 +294,7 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
       empty.innerHTML = '<b>텅.</b>이 조건에 맞는 계획이 없어요.';
     });
     bindTilt(tickets);
+    bindHolo(tickets);
   };
 
   root.querySelector('.plans-tools .chips').addEventListener('click', (e) => {
