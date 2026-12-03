@@ -83,6 +83,12 @@
   background: var(--paper);
   box-shadow: var(--ring);
 }
+/* 입력 칸의 기본 폭(20글자)이 줄의 최소 폭이 되지 않게: 사파리는 한글 글꼴로 326px을 잡아
+   아이폰(393px)에서 '준비할 것'·'예상 경비' 칸이 451px로 늘고 '추가' 단추가 화면 밖에 있었다 */
+.ck-add input,
+.bb-add input {
+  width: 100%;
+}
 
 /* ---------- 버튼 · 칩 ---------- */
 .btn:not(.btn--solid) {
