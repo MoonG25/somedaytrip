@@ -10,8 +10,6 @@ export function totalBudget(p: { budget?: Record<string, number> }): number;
 export function nights(d: number): string;
 export function daysUntil(target: string | null): number | null;
 export function flagOf(cc?: string): string;
-export function optimizeRoute<T extends { coords: [number, number] }>(stops: T[]): T[];
-export function routeKm(stops: { coords: number[] }[]): number;
 export function guillocheSvg(seed: string): string;
 export function sortPlans<T>(list: T[], mode?: string): T[];
 export function readiness(p: any): { done: number; total: number; pct: number };

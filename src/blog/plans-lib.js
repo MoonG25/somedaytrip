@@ -172,38 +172,6 @@ export function sortPlans(list, mode = 'status') {
   return [...list].sort(by[mode] || by.status);
 }
 
-/* ---------- 동선 최적화: 최근접 이웃으로 시작해 2-opt로 다듬기 ---------- */
-export const routeKm = (stops) => stops.slice(1).reduce((s, x, i) => s + haversine(stops[i].coords, x.coords), 0);
-
-export function optimizeRoute(stops) {
-  if (stops.length < 3) return [...stops];
-  const rest = stops.slice(1);
-  const route = [stops[0]];
-  while (rest.length) {
-    const last = route[route.length - 1];
-    let bi = 0;
-    rest.forEach((s, i) => {
-      if (haversine(last.coords, s.coords) < haversine(last.coords, rest[bi].coords)) bi = i;
-    });
-    route.push(rest.splice(bi, 1)[0]);
-  }
-  let improved = true;
-  let guard = 0;
-  while (improved && guard++ < 50) {
-    improved = false;
-    for (let i = 1; i < route.length - 1; i++) {
-      for (let k = i + 1; k < route.length; k++) {
-        const cand = [...route.slice(0, i), ...route.slice(i, k + 1).reverse(), ...route.slice(k + 1)];
-        if (routeKm(cand) < routeKm(route) - 0.01) {
-          route.splice(0, route.length, ...cand);
-          improved = true;
-        }
-      }
-    }
-  }
-  return route;
-}
-
 /* ---------- 준비 상태 (체크리스트는 계획에 저장되고, 기장이 체크한다) ---------- */
 export function readiness(p) {
   const list = p.checklist || [];

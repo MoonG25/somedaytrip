@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import type { GoMode, Item, Op, Plan, Proposal } from '@/lib/types';
 import { diffItem, describeOps, findConflicts, GO, KINDS, opCounts, pendingGroups, stage, stagedView, TAGS, type Mark, type PendingGroup } from '@/lib/proposals';
 import { curOf, fmtMoney, fmtWithKRW } from '@/lib/money';
-import { optimizeRoute, routeKm, tripPhase, type TripPhase } from '@/blog/plans-lib.js';
+import { tripPhase, type TripPhase } from '@/blog/plans-lib.js';
 import { loadLeaflet, createMap, destroyMap, pinIcon } from '@/blog/leaflet.js';
 import { krwPer } from '@/blog/live.js';
 import { applyDirect, propose } from '@/app/actions';
@@ -484,33 +484,6 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
     setEdit({ item: null, day: it.day, order: nx ? (it.order + nx.order) / 2 : it.order + 1, upper: nx ? nx.order : null });
   };
 
-  /* 동선 최적화: 날마다 가장 짧은 순서로 → 기장은 바로, 승객은 바구니로 */
-  const optimize = () => {
-    const ops: Op[] = [];
-    let before = 0;
-    let after = 0;
-    for (const day of days) {
-      if (day == null) continue;
-      const list = sameDay(day);
-      const placed = list.filter((i) => i.place);
-      if (placed.length < 3) continue;
-      const stops = placed.map((i) => ({ id: i.id, coords: [i.place!.lat, i.place!.lng] as [number, number] }));
-      const best = optimizeRoute(stops) as typeof stops;
-      before += routeKm(stops);
-      after += routeKm(best);
-      // 장소 없는 일정은 제자리, 장소 있는 일정끼리만 순서를 바꾼다
-      const slots = list.map((i) => i.order);
-      let k = 0;
-      const seq = list.map((i) => (i.place ? placed.find((p) => p.id === best[k++].id)! : i));
-      seq.forEach((it, idx) => {
-        const op = diffItem(it, { ...it, order: slots[idx] });
-        if (op) ops.push(op);
-      });
-    }
-    if (!ops.length) return toast('이미 가장 짧은 동선이에요', '✓');
-    commit(ops, `동선을 ${(before - after).toFixed(1)}km 줄였어요 (${before.toFixed(1)} → ${after.toFixed(1)}km)`);
-  };
-
   /** 그날 일정을 시간순으로: 시간 있는 일정끼리만 그 자리들 안에서 정렬하고, 시간 없는 일정(이동 구간 등)은 제자리 */
   const timeSorted = (day: number | null) => {
     const list = sameDay(day);
@@ -623,14 +596,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
               Places to <em>see</em>
             </h2>
           </div>
-          <div className="route-tools">
-            {route.total > 0 ? <span className="route-km mono">총 이동 {route.total.toFixed(1)}km</span> : null}
-            {withPlace.length > 2 ? (
-              <button type="button" className="btn btn--sm" onClick={optimize} disabled={busy}>
-                ⟲ 동선 최적화
-              </button>
-            ) : null}
-          </div>
+          {route.total > 0 ? <span className="route-km mono">총 이동 {route.total.toFixed(1)}km</span> : null}
         </header>
       </div>
       <div className="container">
