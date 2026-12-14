@@ -2147,9 +2147,11 @@
   100% { opacity: 0.78; transform: scale(1) rotate(8deg); }
 }
 @container (max-width: 540px) {
-  .tk-stamp--arrived {
+  /* 좁은 탑승권: 항로 위에 찍는다. 큰 탑승권 규칙(top 36%)보다 앞서게 같은 무게로 — 안 그러면 경유 도시를 덮는다 */
+  .tk-stamp--arrived,
+  .ticket--big .tk-stamp--arrived {
     left: 30%;
-    top: 84px;
+    top: 58px;
     bottom: auto;
     font-size: 12px;
   }
