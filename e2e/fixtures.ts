@@ -196,12 +196,18 @@ export async function finishTrip(page: Page, browser: import('@playwright/test')
   }
 }
 
-/** 사진첩에 단색 사진 한 장 (i번째, 사진 정보에 찍은 시각·위치) */
-export async function uploadPhoto(page: Page, browser: import('@playwright/test').Browser, color: string, i: number) {
+/** 단색 JPEG 한 장 (640×480) */
+export async function makeJpeg(browser: import('@playwright/test').Browser, color: string) {
   const p2 = await browser.newPage();
   await p2.setContent(`<div style="width:640px;height:480px;background:${color}"></div>`);
   const raw = await p2.screenshot({ type: 'jpeg', clip: { x: 0, y: 0, width: 640, height: 480 } });
   await p2.close();
+  return raw;
+}
+
+/** 사진첩에 단색 사진 한 장 (i번째, 사진 정보에 찍은 시각·위치) */
+export async function uploadPhoto(page: Page, browser: import('@playwright/test').Browser, color: string, i: number) {
+  const raw = await makeJpeg(browser, color);
   await page.locator('#album .album-up input').setInputFiles({ name: `p${i}.jpg`, mimeType: 'image/jpeg', buffer: withExif(raw, { date: `${seoulDay(-5).replace(/-/g, ':')} 1${i}:00:00`, offset: '+09:00', lat: 35.71, lng: 139.79 }) });
   await expect(page.locator('#album .eyebrow')).toContainText(`${i + 1}장`);
 }

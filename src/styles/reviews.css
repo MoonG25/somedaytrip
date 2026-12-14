@@ -171,16 +171,155 @@
   margin-left: auto;
   font-size: 12.5px;
 }
+/* 도구 줄: 긴 글 중간에서 사진을 넣을 때도 손 닿는 곳에 (화면 위 머리띠 아래에 붙는다) */
+.rv-dock {
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: 4;
+  display: grid;
+  gap: 10px;
+  margin-inline: calc(-1 * clamp(16px, 2.4vw, 24px));
+  padding: 8px clamp(16px, 2.4vw, 24px);
+  background: var(--paper);
+  transition: top 0.5s var(--ease-out);
+}
+
+/* 본문: 한 장의 종이에 글 조각과 사진이 차례로 놓인다 (글 조각은 테두리 없는 칸, 내용만큼 늘어난다) */
 .rv-body {
+  display: grid;
+  align-content: start;
+  min-height: 380px;
+  padding: 14px 16px 18px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--field);
+  cursor: text;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.rv-body:hover {
+  background: var(--field-hover);
+}
+.rv-body:focus-within {
+  border-color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--ring);
+}
+.rv-seg {
   display: block;
   width: 100%;
-  padding: 14px 16px;
-  font-family: inherit;
-  color: var(--ink);
-  min-height: 380px;
-  resize: vertical;
+  min-height: calc(1.8em + 4px);
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  font: inherit;
   font-size: 16px;
   line-height: 1.8;
+  color: var(--ink);
+  outline: none;
+}
+@supports (field-sizing: content) {
+  .rv-seg {
+    field-sizing: content;
+  }
+}
+.rv-seg::placeholder {
+  color: var(--ink-3);
+}
+/* 사진 뒤 빈 칸의 '이어 쓰기'는 흐리게: 여기 눌러 쓸 수 있다는 표시만 */
+.rv-seg:not(:first-child)::placeholder {
+  opacity: 0.55;
+}
+.rv-seg:only-child {
+  min-height: 340px;
+}
+.rv-seg:last-child:not(:only-child) {
+  min-height: calc(3 * 1.8em);
+}
+
+/* 글 사이 사진 */
+.rv-fig {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 10px 0 12px;
+  cursor: default;
+}
+.rv-fig-pic {
+  position: relative;
+  display: block;
+  max-width: 100%;
+}
+.rv-fig img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  background: var(--paper-2);
+}
+.rv-fig figcaption {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.rv-fig-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgb(20 18 14 / 0.62);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.15s;
+}
+.rv-fig-x:hover {
+  background: rgb(20 18 14 / 0.85);
+}
+.rv-fig-gone {
+  display: grid;
+  place-items: center;
+  width: min(260px, 70vw);
+  aspect-ratio: 4 / 3;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+/* 올리는 중: 줄인 사진이 먼저 흐리게, 그 전엔 빈 틀이 숨 쉰다 */
+.rv-fig.is-pending img {
+  opacity: 0.5;
+}
+.rv-fig-ph {
+  display: block;
+  width: min(260px, 70vw);
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: var(--paper-2);
+  animation: rv-breathe 1.2s ease-in-out infinite alternate;
+}
+.rv-fig.is-pending figcaption {
+  color: var(--ink-2);
+}
+@keyframes rv-breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv-fig-ph {
+    animation: none;
+  }
+}
+.rv-count.is-over {
+  color: var(--danger, #c2402f);
+  font-weight: 700;
 }
 .rv-picker {
   padding: 12px;
@@ -195,7 +334,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 8px;
-  max-height: 260px;
+  max-height: min(260px, 32vh);
   overflow: auto;
   margin: 0;
   padding: 0;
@@ -218,6 +357,39 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* 맨 앞 칸: 폰·컴퓨터에서 새 사진 올리기 */
+.rv-up {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  aspect-ratio: 1;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.rv-up b {
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 500;
+}
+.rv-up:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.rv-up.is-busy {
+  cursor: progress;
+  opacity: 0.7;
+}
+.rv-up:has(input:focus-visible) {
+  box-shadow: var(--ring);
 }
 .rv-picker .is-used img {
   opacity: 0.55;
@@ -261,6 +433,12 @@
 }
 
 @media (max-width: 620px) {
+  .rv-body {
+    padding-inline: 12px;
+  }
+  .rv-fig img {
+    max-height: 260px;
+  }
   .rv-export {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -3,7 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { test, expect, createPlan, newPerson, boardAsGuest, finishTrip, uploadPhoto } from './fixtures';
+import type { Locator } from '@playwright/test';
+import { test, expect, createPlan, newPerson, boardAsGuest, finishTrip, uploadPhoto, makeJpeg } from './fixtures';
+
+/** 쓰는 칸·읽는 글의 차례: 글 조각(첫 줄)과 사진 */
+const order = (box: Locator) =>
+  box.evaluate((el) =>
+    [...el.children].map((c) => (c.tagName === 'FIGURE' ? (c.classList.contains('is-pending') ? '올리는 중' : '사진') : `글:${((c as HTMLTextAreaElement).value ?? c.textContent ?? '').split('\n')[0]}`))
+  );
 
 test('다녀온 여행: 여행기를 쓰고 사진을 넣고, 글자·서식·ZIP으로 내보낸다', async ({ page, browser, context }) => {
   test.setTimeout(180_000);
@@ -21,23 +28,36 @@ test('다녀온 여행: 여행기를 쓰고 사진을 넣고, 글자·서식·ZI
   await expect(rv.locator('.rv-empty')).toBeVisible();
   await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
   await rv.locator('.rv-title-in').fill('비 오는 도쿄');
-  const body = rv.locator('.rv-body');
-  await body.fill('첫날은 비가 왔다.\n우산을 샀다.');
-  await body.press('End');
-  // 사진 넣기: 커서 자리에 사진 줄이 들어간다
+  const first = rv.locator('.rv-seg').first();
+  await first.fill('첫날은 비가 왔다.\n우산을 샀다.');
+  await first.press('End');
+  // 사진 넣기: 커서 자리에 사진이 그림으로 들어가고, 이어 쓰는 칸이 그 뒤에 생긴다
   await rv.getByRole('button', { name: '📷 사진 넣기' }).click();
   await rv.locator('.rv-picker li button').first().click();
-  await expect(body).toHaveValue(/우산을 샀다\.\n\n\[\[사진:[\w-]+[^\]]*\]\]/);
-  await body.press('End');
-  await body.pressSequentially('\n\n둘째 날은 맑았다.');
+  await expect(rv.locator('.rv-fig img')).toHaveCount(1);
+  await expect(first).toHaveValue('첫날은 비가 왔다.\n우산을 샀다.');
+  // 마우스로 쓰면 넣은 사진 바로 뒤 칸에서 그대로 이어 쓴다
+  await page.keyboard.type('둘째 날은 맑았다.');
+  await expect(rv.locator('.rv-seg').nth(1)).toHaveValue('둘째 날은 맑았다.');
   await rv.locator('.rv-picker li button').nth(1).click();
   await expect(rv.locator('.rv-picker .is-used')).toHaveCount(2);
+  expect(await order(rv.locator('.rv-body'))).toEqual(['글:첫날은 비가 왔다.', '사진', '글:둘째 날은 맑았다.', '사진', '글:']);
+  // 글 칸은 내용만큼 늘어나 잘리지 않는다
+  for (const t of await rv.locator('.rv-seg').all()) expect(await t.evaluate((el: HTMLTextAreaElement) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  // 사진 사이 틈을 누르면 그 아래 글 칸 맨 앞에서 쓴다 (맨 끝으로 튀지 않는다)
+  const fig = (await rv.locator('.rv-fig').first().boundingBox())!;
+  await page.mouse.click(fig.x + fig.width / 2, fig.y + fig.height + 4);
+  await page.keyboard.type('그리고 ');
+  await expect(rv.locator('.rv-seg').nth(1)).toHaveValue('그리고 둘째 날은 맑았다.');
+  await page.keyboard.press('Backspace');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
 
-  // 저장 전에 새로 고쳐도 쓰던 글이 남는다
+  // 저장 전에 새로 고쳐도 쓰던 글이 남는다 (사진도 그 자리에)
   await page.reload();
   await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
   await expect(rv.locator('.rv-title-in')).toHaveValue('비 오는 도쿄');
-  await expect(rv.locator('.rv-body')).toHaveValue(/둘째 날은 맑았다/);
+  await expect(rv.locator('.rv-seg').nth(1)).toHaveValue('둘째 날은 맑았다.');
+  await expect(rv.locator('.rv-fig img')).toHaveCount(2);
 
   // 미리 보기: 사진 두 장이 글 사이에
   await rv.getByRole('button', { name: '미리 보기' }).click();
@@ -94,7 +114,7 @@ test('다녀온 여행: 여행기를 쓰고 사진을 넣고, 글자·서식·ZI
   await expect(grv.getByRole('button', { name: '지우기' })).toHaveCount(0);
   await grv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
   await grv.locator('.rv-title-in').fill('준호의 도쿄');
-  await grv.locator('.rv-body').fill('라멘이 맛있었다.');
+  await grv.locator('.rv-seg').first().fill('라멘이 맛있었다.');
   await grv.getByRole('button', { name: '저장', exact: true }).click();
   await expect(grv.locator('.rv-card')).toHaveCount(2);
   await expect(grv.locator('.sec-head .eyebrow')).toContainText('2편');
@@ -106,4 +126,68 @@ test('다녀온 여행: 여행기를 쓰고 사진을 넣고, 글자·서식·ZI
   // 확인 창은 테스트 공통 설정이 자동으로 수락한다
   await rv.locator('.rv-card', { hasText: '준호의 도쿄' }).getByRole('button', { name: '지우기' }).click();
   await expect(rv.locator('.rv-card')).toHaveCount(1);
+});
+
+test('사진첩이 비어도 쓰던 자리에서 바로 올려 넣는다 · 빼기 · 붙여 넣기', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const { url } = await createPlan(page, { place: '도쿄' });
+  await finishTrip(page, browser, url);
+  await page.reload();
+  const rv = page.locator('#review');
+  await expect(page.locator('#album .eyebrow')).toContainText('0장');
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
+  await rv.locator('.rv-title-in').fill('사진 많은 도쿄');
+  const first = rv.locator('.rv-seg').first();
+  await first.fill('첫날은 비가 왔다.\n우산을 샀다.');
+  // 첫 줄 끝에 커서를 두고 (사진 넣기를 누르면 칸을 떠나도 그 자리를 기억한다)
+  await first.evaluate((el: HTMLTextAreaElement) => {
+    el.focus();
+    el.setSelectionRange(10, 10);
+  });
+  await rv.getByRole('button', { name: '📷 사진 넣기' }).click();
+  const up = rv.locator('.rv-up');
+  await expect(up).toContainText('사진 올리기');
+  await up.locator('input').setInputFiles([
+    { name: 'a.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(browser, '#e66') },
+    { name: 'b.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(browser, '#69c') },
+  ]);
+  // 올리는 동안 그 자리에 자리가 먼저 생기고, 다 올라가면 사진이 된다. 그동안 저장은 잠근다
+  await expect(rv.getByRole('button', { name: '사진 올리는 중…' })).toBeDisabled();
+  await expect(rv.locator('.rv-fig:not(.is-pending) img')).toHaveCount(2);
+  await expect(rv.locator('.rv-fig.is-pending')).toHaveCount(0);
+  expect(await order(rv.locator('.rv-body'))).toEqual(['글:첫날은 비가 왔다.', '사진', '글:', '사진', '글:우산을 샀다.']);
+  // 같은 화면의 사진첩에도 바로 꽂히고, 고르기 칸에는 넣은 표시
+  await expect(page.locator('#album .eyebrow')).toContainText('2장');
+  await expect(rv.locator('.rv-picker .is-used')).toHaveCount(2);
+
+  // 빼기: 글에서만 빠지고(사진첩엔 남음) 앞뒤 글이 이어진다
+  await rv.locator('.rv-fig').nth(1).getByRole('button', { name: /사진 빼기/ }).click();
+  await expect(rv.locator('.rv-fig')).toHaveCount(1);
+  expect(await order(rv.locator('.rv-body'))).toEqual(['글:첫날은 비가 왔다.', '사진', '글:우산을 샀다.']);
+  await expect(rv.locator('.rv-picker .is-used')).toHaveCount(1);
+  await expect(page.locator('#album .eyebrow')).toContainText('2장');
+
+  // 복사한 사진을 글 끝에 붙여 넣는다
+  const last = rv.locator('.rv-seg').last();
+  const jpeg = (await makeJpeg(browser, '#5b5')).toString('base64');
+  await last.evaluate((el: HTMLTextAreaElement, b64: string) => {
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], 'paste.jpg', { type: 'image/jpeg' }));
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, jpeg);
+  await expect(rv.locator('.rv-fig:not(.is-pending) img')).toHaveCount(2);
+  expect(await order(rv.locator('.rv-body'))).toEqual(['글:첫날은 비가 왔다.', '사진', '글:우산을 샀다.', '사진', '글:']);
+  await expect(page.locator('#album .eyebrow')).toContainText('3장');
+
+  await rv.getByRole('button', { name: '저장', exact: true }).click();
+  const card = rv.locator('.rv-card').first();
+  await expect(card.locator('.rv-article figure img')).toHaveCount(2);
+  expect(await order(card.locator('.rv-article'))).toEqual(['글:첫날은 비가 왔다.', '사진', '글:우산을 샀다.', '사진']);
+  // 저장한 본문은 예전 규칙 그대로 (내보내기·다른 기기에서 읽기)
+  const id = url.split('/p/')[1].split('/')[0];
+  const saved = await page.evaluate(async (pid) => (await (await fetch(`/api/p/${pid}/reviews`)).json()).reviews[0].body as string, id);
+  expect(saved).toMatch(/^첫날은 비가 왔다\.\n\n\[\[사진:[\w-]+[^\]]*\]\]\n\n우산을 샀다\.\n\n\[\[사진:[\w-]+[^\]]*\]\]$/);
 });

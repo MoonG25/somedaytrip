@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Photo, Plan } from '@/lib/types';
-import { preparePhoto } from '@/lib/photo-prep';
+import { isImageFile, onPhotoAdded, sendPhoto, withPhoto } from './photo-upload';
 import Modal from './Modal';
 import { toast } from './util';
 import { myName } from './MetaPanel';
@@ -49,7 +49,12 @@ export default function PhotoAlbum({ plan, owner, initial }: { plan: Plan; owner
       if (r?.ok) setPhotos((await r.json()).photos);
     };
     const t = setInterval(pull, 45_000);
-    return () => clearInterval(t);
+    // 여행기 쓰다가 올린 사진도 바로 꽂는다
+    const off = onPhotoAdded((p) => setPhotos((cur) => withPhoto(cur, p)));
+    return () => {
+      clearInterval(t);
+      off();
+    };
   }, [plan.id]);
 
   // 3D 갤러리: 사진이 바뀌면 다시 놓는다
@@ -90,30 +95,16 @@ export default function PhotoAlbum({ plan, owner, initial }: { plan: Plan; owner
   }, [view, glKey]);
 
   const upload = async (files: File[], name: string) => {
-    const list = files.filter((f) => /^image\//.test(f.type) || /\.(hei[cf]|jpe?g|png|webp)$/i.test(f.name)).slice(0, 30);
+    const list = files.filter(isImageFile).slice(0, 30);
     if (!list.length) return;
     setBusy({ done: 0, total: list.length });
     let ok = 0;
     for (const f of list) {
       try {
-        const p = await preparePhoto(f);
-        const fd = new FormData();
-        fd.set('full', p.full, 'full');
-        fd.set('thumb', p.thumb, 'thumb');
-        fd.set('w', String(p.w));
-        fd.set('h', String(p.h));
-        if (p.takenAt) fd.set('takenAt', String(p.takenAt));
-        if (p.lat != null && p.lng != null) {
-          fd.set('lat', String(p.lat));
-          fd.set('lng', String(p.lng));
-        }
-        fd.set('authorName', name);
-        const r = await fetch(`/api/p/${plan.id}/photos`, { method: 'POST', body: fd });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || '올리지 못했어요');
-        setPhotos((cur) => [...cur, j.photo]);
+        const photo = await sendPhoto(plan.id, f, name);
+        setPhotos((cur) => withPhoto(cur, photo));
         ok++;
-        if (j.photo.holo) toast(`홀로그램 사진이 나왔어요 ✦ ${HOLO[j.photo.holo]}`, '🌈');
+        if (photo.holo) toast(`홀로그램 사진이 나왔어요 ✦ ${HOLO[photo.holo]}`, '🌈');
       } catch (e) {
         toast(`${f.name}: ${(e as Error).message}`, '!');
       }
