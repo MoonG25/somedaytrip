@@ -2147,13 +2147,24 @@
   100% { opacity: 0.78; transform: scale(1) rotate(8deg); }
 }
 @container (max-width: 540px) {
-  /* 좁은 탑승권: 항로 위에 찍는다. 큰 탑승권 규칙(top 36%)보다 앞서게 같은 무게로 — 안 그러면 경유 도시를 덮는다 */
+  /* 좁은 탑승권: 항로 위 한가운데에 찍는다. 큰 탑승권 규칙(top 36%)보다 앞서게 같은 무게로 — 안 그러면 경유 도시를 덮는다.
+     가운데 기준이라야 좁은 폰에서도 출발 코드(SEL)에 붙지 않는다 */
   .tk-stamp--arrived,
   .ticket--big .tk-stamp--arrived {
-    left: 30%;
+    left: 50%;
+    translate: -50% 0;
     top: 58px;
     bottom: auto;
     font-size: 12px;
+  }
+  /* 360px 폰에서도 두 공항 코드 사이 틈(약 100px)에 들어가게 한 치수 작게. 폭은 아랫줄 글씨가 정한다 */
+  .ticket--big .tk-stamp--arrived {
+    padding: 4px 9px 3px;
+    font-size: 10.5px;
+  }
+  .ticket--big .tk-stamp--arrived small {
+    font-size: 8px;
+    letter-spacing: 0.14em;
   }
 }
 

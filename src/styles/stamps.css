@@ -54,10 +54,12 @@
   }
 }
 @container (max-width: 540px) {
-  /* 좁은 탑승권: 항로(SEL ··· NRT) 위에 찍는다 (계획 이름을 가리지 않게). 큰 탑승권 규칙보다 앞서게 같은 무게로 */
+  /* 좁은 탑승권: 항로(SEL ··· NRT) 위 한가운데에 찍는다 (계획 이름을 가리지 않게). 큰 탑승권 규칙보다 앞서게 같은 무게로.
+     왼쪽에서 몇 %로 두면 좁은 폰일수록 출발 코드(SEL)에 붙는다 → 가운데 기준 (translate는 찍히는 움직임의 transform과 따로 논다) */
   .tk-stamp--trip,
   .ticket--big .tk-stamp--trip {
-    left: 30%;
+    left: 50%;
+    translate: -50% 0;
     top: 58px;
     bottom: auto;
     padding: 5px 11px 4px;
@@ -65,6 +67,21 @@
   .tk-stamp--trip b,
   .ticket--big .tk-stamp--trip b {
     font-size: 14px;
+  }
+  /* 큰 탑승권만 한 치수 작게: 360px 폰에서도 두 공항 코드 사이 틈에 들어가게 (목록 도장은 이름 줄 규칙대로) */
+  .ticket--big .tk-stamp--trip {
+    padding: 4px 8px 3px;
+  }
+  .ticket--big .tk-stamp--trip em {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+  }
+  .ticket--big .tk-stamp--trip b {
+    font-size: 12.5px;
+  }
+  .ticket--big .tk-stamp--trip small {
+    font-size: 7.5px;
+    letter-spacing: 0.02em;
   }
 }
 
@@ -206,6 +223,8 @@
   letter-spacing: 0.12em;
   border-width: 3px;
   transform: rotate(-7deg);
+  /* 좁은 큰 탑승권의 가운데 맞춤(translate)이 이름 줄 도장에 새지 않게 */
+  translate: none;
 }
 .ticket:not(.ticket--big) .tk-title .tk-stamp small {
   font-size: 8.5px;

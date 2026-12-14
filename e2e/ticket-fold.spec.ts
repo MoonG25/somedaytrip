@@ -1,7 +1,7 @@
 // 갤럭시 Z 폴드8 (접음·펼침): 탑승권의 보안 인쇄 — 홀로그램 씰·빨간 일련번호·미세 문자가
 // 스텁·본문의 글자와 겹치지 않고, 휴대폰을 기울이면 홀로그램 빛이 움직인다 (2026-12-03)
-import type { Page } from '@playwright/test';
-import { test, expect, createPlan, finishTrip } from './fixtures';
+import type { Browser, Page } from '@playwright/test';
+import { test, expect, createPlan, newPerson, boardAsGuest, seoulDay } from './fixtures';
 
 const BIG = '.ticket--big';
 
@@ -67,8 +67,8 @@ test('기울이면 홀로그램 빛이 움직이고, 가만히 있으면 광택�
   await expect.poll(() => link.locator('.tk-holo').evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(0.25);
 });
 
-// 운영 도쿄 계획(경유 하코네·쿠사츠)이 다녀옴이 되자 접은 화면에서 도착 도장이 경유 줄을 덮었다 (2026-12-14)
-test('다녀온 표: 도착 도장·마스킹테이프가 있고, 도장이 경유 도시·이름을 덮지 않는다', async ({ page, browser }) => {
+/** 경유 도시가 있는 도쿄 여행 (기장) → 계획 주소 */
+async function tokyoViaOsaka(page: Page) {
   await page.goto('/new');
   await page.fill('input[name=q]', '도쿄');
   await page.locator('#ac-dest li[data-i]').first().waitFor();
@@ -87,14 +87,61 @@ test('다녀온 표: 도착 도장·마스킹테이프가 있고, 도장이 경�
   await page.waitForURL(/\/p\/\w+\//, { timeout: 20_000 });
   await page.locator('.sdt-modal[open]').waitFor();
   await page.click('.sdt-modal[open] .sdt-modal-head button');
-  await finishTrip(page, browser, page.url().split('?')[0]);
+  return page.url().split('?')[0];
+}
+
+/** 승객이 출발일·기간을 고치자고 하고 기장이 반영한다 (오늘 기준 start일, days일) */
+async function moveTrip(page: Page, browser: Browser, url: string, start: number, days: number) {
+  const { page: g, ctx } = await newPerson(browser);
+  await boardAsGuest(g, url, '민지');
+  await g.click('text=정보 고치자고 하기');
+  await g.locator('.sdt-modal[open] input[type=date]').fill(seoulDay(start));
+  await g.locator('.sdt-modal[open] input[type=number]').first().fill(String(days));
+  await g.locator('.sdt-modal[open] input[placeholder="예: 민지"]').fill('민지');
+  await g.locator('.sdt-modal[open] button[type=submit]').click();
+  await expect(g.locator('.meta-pend li').first()).toBeVisible();
+  await ctx.close();
+  await page.goto(url);
+  while (await page.locator('.meta-pend li button:has-text("반영")').count()) {
+    const n = await page.locator('.meta-pend li').count();
+    await page.locator('.meta-pend li button:has-text("반영")').first().click();
+    await expect(page.locator('.meta-pend li')).toHaveCount(n - 1);
+  }
   await page.reload();
+}
+
+const TEXTS = [`${BIG} .tk-port b`, `${BIG} .tk-port span`, `${BIG} .tk-via`, `${BIG} .tk-name`, `${BIG} .tk-fields`, `${BIG} .tk-chip`];
+
+/** 좁은 폰(360·393)과 이 기기 폭에서 도장이 글자를 덮지 않는다 */
+async function stampClear(page: Page, stamp: string) {
+  const own = page.viewportSize()!;
+  for (const w of [360, 393, own.width]) {
+    await page.setViewportSize({ width: w, height: own.height });
+    await page.locator(BIG).scrollIntoViewIfNeeded();
+    // 도장이 다 찍힌 뒤(쾅 찍히는 움직임이 끝난 뒤) 잰다
+    await page.waitForTimeout(1300);
+    const box = await page.locator(`${BIG} ${stamp}`).boundingBox();
+    expect(await overlaps(page, `${BIG} ${stamp}`, TEXTS), `${w}px: 도장(폭 ${Math.round(box!.width)}px)이 덮은 글자`).toEqual([]);
+  }
+}
+
+// 운영 도쿄 계획(경유 하코네·쿠사츠)이 다녀옴이 되자 접은 화면에서 도착 도장이 경유 줄을 덮었다 (2026-12-14).
+// 좁은 큰 탑승권의 도장 자리 규칙이 큰 탑승권 규칙보다 가벼워 적용되지 않았고, 왼쪽 30%에 두면 좁은 폰에서 SEL에 붙었다
+test('다녀온 표: 도착 도장·마스킹테이프, 도장은 경유 도시·이름·공항 코드를 덮지 않는다', async ({ page, browser }) => {
+  const url = await tokyoViaOsaka(page);
+  await moveTrip(page, browser, url, -6, 3);
   await expect(page.locator(`${BIG} .tk-stamp--arrived`)).toBeVisible();
   await expect(page.locator(`${BIG} .tk-via`)).toContainText('오사카');
   await expect(page.locator('.ticket--big > .tk-tape')).toHaveCount(2);
-  // 도장이 다 찍힌 뒤(쾅 찍히는 움직임이 끝난 뒤) 잰다
-  await page.waitForTimeout(1300);
-  expect(await overlaps(page, `${BIG} .tk-stamp--arrived`, [`${BIG} .tk-port b`, `${BIG} .tk-port span`, `${BIG} .tk-via`, `${BIG} .tk-name`, `${BIG} .tk-fields`, `${BIG} .tk-chip`])).toEqual([]);
+  await stampClear(page, '.tk-stamp--arrived');
+});
+
+test('여행 중인 표: 출국 도장도 경유 도시·이름·공항 코드를 덮지 않는다', async ({ page, browser }) => {
+  const url = await tokyoViaOsaka(page);
+  await moveTrip(page, browser, url, -1, 3);
+  await expect(page.locator(`${BIG} .tk-stamp--trip`)).toContainText('DEPARTED');
+  await expect(page.locator('.ticket--big > .tk-tape')).toHaveCount(0);
+  await stampClear(page, '.tk-stamp--trip');
 });
 
 test.describe('움직임 줄이기', () => {
