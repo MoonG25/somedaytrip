@@ -5,12 +5,15 @@
 // 쓰는 중인 글은 이 브라우저에 계속 보관한다 (저장 전에 창을 닫아도 남게)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Photo, Plan, Review } from '@/lib/types';
-import { makeZip, parseBody, photoFileName, photoLine, photosInOrder, safeName, toHtmlFile, toHtmlFragment, toMarkdown, toPlainText, type Block, type ExportDoc } from '@/lib/review-export';
+import { makeZip, parseBody, parsePhotoLine, photoFileName, photoLine, photosInOrder, safeName, toHtmlFile, toHtmlFragment, toMarkdown, toPlainText, type Block, type ExportDoc } from '@/lib/review-export';
 import { fmtDot } from '@/blog/util.js';
 import { fixCaret, fromSegs, insertAt, removeAt, segKey, settle, toSegs, type Seg } from '@/lib/review-segs';
 import { toast } from './util';
 import { isImageFile, onPhotoAdded, sendPhoto, withPhoto } from './photo-upload';
 import { myName } from './MetaPanel';
+import { bake, type PhotoEdit } from '@/lib/photo-edit';
+import EditedImg from './EditedImg';
+import PhotoEditor from './PhotoEditor';
 
 const draftKey = (id: string) => `sdt:review-draft:${id}`;
 /** 글 속 사진 줄에 붙일 이름: 장소, 없으면 찍은 날짜·시각 */
@@ -170,7 +173,7 @@ function Article({ blocks, photos }: { blocks: Block[]; photos: Photo[] }) {
         const cap = [p.caption, p.place].filter(Boolean).join(' · ');
         return (
           <figure key={i}>
-            <img src={p.src} alt={cap || ''} loading="lazy" width={p.w} height={p.h} />
+            <EditedImg src={p.src} w={p.w} h={p.h} edit={b.edit} alt={cap} loading="lazy" />
             {cap ? <figcaption>{cap}</figcaption> : null}
           </figure>
         );
@@ -206,6 +209,8 @@ function Editor({ plan, owner, photos, initial, onClose, onSaved }: { plan: Plan
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [up, setUp] = useState<{ done: number; total: number } | null>(null);
+  /** 편집 창을 연 사진 조각 */
+  const [fixing, setFixing] = useState<string | null>(null);
   const loaded = useRef(false);
   const host = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -512,10 +517,16 @@ function Editor({ plan, owner, photos, initial, onClose, onSaved }: { plan: Plan
               );
             const p = byId.get(s.id);
             const cap = p ? [p.caption, p.place].filter(Boolean).join(' · ') || photoLabel(p) : '';
+            const ed = parsePhotoLine(s.line)?.edit ?? null;
             return (
               <figure key={s.k} data-k={s.k} className="rv-fig">
                 <span className="rv-fig-pic">
-                  {p ? <img src={p.thumb} alt={cap} width={p.w} height={p.h} /> : <span className="rv-fig-gone">사진첩에서 지운 사진</span>}
+                  {p ? <EditedImg src={p.thumb} w={p.w} h={p.h} edit={ed} alt={cap} /> : <span className="rv-fig-gone">사진첩에서 지운 사진</span>}
+                  {p ? (
+                    <button type="button" className="rv-fig-ed" aria-label={`${cap || '이'} 사진 편집`} onClick={() => setFixing(s.k)}>
+                      ✎ 편집
+                    </button>
+                  ) : null}
                   <button type="button" className="rv-fig-x" aria-label={`글에서 ${cap || '이'} 사진 빼기`} onClick={() => drop(s.k)}>
                     ✕
                   </button>
@@ -535,6 +546,23 @@ function Editor({ plan, owner, photos, initial, onClose, onSaved }: { plan: Plan
         </button>
         <small className="faint">저장 전 글은 이 브라우저에 보관돼요</small>
       </div>
+      {(() => {
+        const s = fixing ? segs.find((x) => x.k === fixing) : null;
+        const ph = s?.t === 'photo' ? parsePhotoLine(s.line) : null;
+        const p = s?.t === 'photo' ? byId.get(s.id) ?? null : null;
+        return (
+          <PhotoEditor
+            photo={p}
+            edit={ph?.edit ?? null}
+            onClose={() => setFixing(null)}
+            onApply={(edit: PhotoEdit | null) => {
+              // 다듬은 값은 이 자리의 사진 줄에만 적는다 (사진첩 원본은 그대로)
+              if (s?.t === 'photo') commit(segsRef.current.map((x) => (x.k === s.k && x.t === 'photo' ? { ...x, line: photoLine(x.id, ph?.label ?? '', edit) } : x)));
+              setFixing(null);
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }
@@ -578,7 +606,7 @@ function ExportPanel({ plan, review, photos }: { plan: Plan; review: Review; pho
       const d = doc();
       const { list } = photosInOrder(d.blocks, d.photos);
       const files: { name: string; data: Uint8Array }[] = [];
-      for (const p of list) files.push({ name: photoFileName(p.n), data: await asJpeg(abs(p.src)) });
+      for (const p of list) files.push({ name: photoFileName(p.n), data: await asJpeg(abs(p.src), p.edit) });
       const enc = new TextEncoder();
       files.push(
         { name: '여행기.txt', data: enc.encode(toPlainText(d)) },
@@ -622,18 +650,23 @@ function ExportPanel({ plan, review, photos }: { plan: Plan; review: Review; pho
   );
 }
 
-/** 사진을 JPEG 파일로 (WebP는 JPEG로 바꾼다: 올리기에서 WebP를 받지 않는 곳이 있다) */
-async function asJpeg(url: string): Promise<Uint8Array> {
+/** 사진을 JPEG 파일로 (WebP는 JPEG로 바꾼다: 올리기에서 WebP를 받지 않는 곳이 있다).
+ *  글에서 다듬은 사진이면 원본에 돌리기·자르기·색을 구워 새 JPEG로 */
+async function asJpeg(url: string, edit?: PhotoEdit): Promise<Uint8Array> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`photo ${r.status}`);
   const blob = await r.blob();
   const head = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
-  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return new Uint8Array(await blob.arrayBuffer());
+  if (!edit && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return new Uint8Array(await blob.arrayBuffer());
   const bmp = await createImageBitmap(blob);
-  const c = document.createElement('canvas');
-  c.width = bmp.width;
-  c.height = bmp.height;
-  c.getContext('2d')!.drawImage(bmp, 0, 0);
+  let c: HTMLCanvasElement;
+  if (edit) c = bake(bmp, edit);
+  else {
+    c = document.createElement('canvas');
+    c.width = bmp.width;
+    c.height = bmp.height;
+    c.getContext('2d')!.drawImage(bmp, 0, 0);
+  }
   bmp.close();
   const out = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/jpeg', 0.92));
   return new Uint8Array(await out.arrayBuffer());

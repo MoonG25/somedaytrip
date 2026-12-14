@@ -2,7 +2,7 @@
 // moon.log 다이얼로그 모양의 모달. open이 true인 동안 showModal()로 띄운다.
 import { useEffect, useRef } from 'react';
 
-export default function Modal({ open, title, onClose, wide, children }: { open: boolean; title: string; onClose: () => void; wide?: boolean; children: React.ReactNode }) {
+export default function Modal({ open, title, onClose, wide, className, children }: { open: boolean; title: string; onClose: () => void; wide?: boolean; className?: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
@@ -12,7 +12,7 @@ export default function Modal({ open, title, onClose, wide, children }: { open: 
   return (
     <dialog
       ref={ref}
-      className={`sdt-modal${wide ? ' wide' : ''}`}
+      className={`sdt-modal${wide ? ' wide' : ''}${className ? ` ${className}` : ''}`}
       onClose={onClose}
       onMouseDown={(e) => e.target === ref.current && onClose()}
       aria-label={title}

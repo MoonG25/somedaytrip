@@ -6,11 +6,29 @@
 // 사진 파일 이름은 영문·숫자를 권한다. 그래서 사진은 ZIP 안 JPEG 파일(photo-01.jpg)로 주고,
 // 복사하는 글에는 사진 대신 [사진 01] 자리 표시를 둔다. 남의 블로그가 우리 저장소 사진 주소를 직접 걸지 않게 한다(무료 전송량).
 
-export type Block = { t: 'p'; text: string } | { t: 'h'; text: string } | { t: 'photo'; id: string };
+import { decodeEdit, encodeEdit, type PhotoEdit } from './photo-edit';
 
-export const PHOTO_LINE = /^\[\[사진:([A-Za-z0-9_-]{1,40})(?:\s[^\]\n]*)?\]\]$/;
-const cleanLabel = (s: string) => s.replace(/[[\]\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
-export const photoLine = (id: string, label = '') => `[[사진:${id}${cleanLabel(label) ? ` ${cleanLabel(label)}` : ''}]]`;
+/** 사진 블록의 edit: 그 자리에서 다듬은 값 (돌리기·자르기·색, src/lib/photo-edit.ts) */
+export type Block = { t: 'p'; text: string } | { t: 'h'; text: string } | { t: 'photo'; id: string; edit?: PhotoEdit };
+
+export const PHOTO_LINE = /^\[\[사진:([A-Za-z0-9_-]{1,40})(?:\s([^\]\n]*))?\]\]$/;
+const cleanLabel = (s: string) => s.replace(/[[\]\n|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+/** 사진 줄: [[사진:id 이름 |편집값]] (이름·편집값은 없어도 된다) */
+export const photoLine = (id: string, label = '', edit?: PhotoEdit | null) => {
+  const l = cleanLabel(label);
+  const e = edit ? encodeEdit(edit) : '';
+  return `[[사진:${id}${l ? ` ${l}` : ''}${e ? ` |${e}` : ''}]]`;
+};
+/** 사진 줄 읽기: 줄 끝의 " |r=90;…"만 편집값으로 (이름에 |가 섞인 옛 줄도 깨지지 않게) */
+export function parsePhotoLine(line: string): { id: string; label: string; edit: PhotoEdit | null } | null {
+  const m = line.trim().match(PHOTO_LINE);
+  if (!m) return null;
+  const rest = m[2] ?? '';
+  const em = rest.match(/(?:^|\s)\|([a-z]=[^|]*)$/);
+  return { id: m[1], label: (em ? rest.slice(0, em.index) : rest).trim(), edit: em ? decodeEdit(em[1]) : null };
+}
+/** 같은 사진·같은 편집이면 같은 사진으로 센다 */
+const photoKey = (b: { id: string; edit?: PhotoEdit | null }) => `${b.id}|${b.edit ? encodeEdit(b.edit) : ''}`;
 
 export function parseBody(body: string): Block[] {
   const out: Block[] = [];
@@ -22,10 +40,10 @@ export function parseBody(body: string): Block[] {
   };
   for (const raw of body.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim();
-    const m = line.match(PHOTO_LINE);
-    if (m) {
+    const ph = parsePhotoLine(line);
+    if (ph) {
       flush();
-      out.push({ t: 'photo', id: m[1] });
+      out.push(ph.edit ? { t: 'photo', id: ph.id, edit: ph.edit } : { t: 'photo', id: ph.id });
     } else if (/^##\s+\S/.test(line)) {
       flush();
       out.push({ t: 'h', text: line.replace(/^##\s+/, '') });
@@ -43,17 +61,17 @@ export interface ExportPhoto {
   place?: string;
 }
 
-/** 글에 넣은 사진을 나온 차례대로 (같은 사진을 두 번 넣어도 번호는 하나), 사진첩에 없는 것은 뺀다 */
+/** 글에 넣은 사진을 나온 차례대로 (같은 사진을 같은 모양으로 두 번 넣으면 번호는 하나, 다르게 다듬었으면 따로), 사진첩에 없는 것은 뺀다 */
 export function photosInOrder(blocks: Block[], photos: ExportPhoto[]) {
   const byId = new Map(photos.map((p) => [p.id, p]));
   const seen = new Map<string, number>();
-  const list: (ExportPhoto & { n: number })[] = [];
+  const list: (ExportPhoto & { n: number; edit?: PhotoEdit })[] = [];
   for (const b of blocks) {
-    if (b.t !== 'photo' || seen.has(b.id) || !byId.has(b.id)) continue;
-    seen.set(b.id, list.length + 1);
-    list.push({ ...byId.get(b.id)!, n: list.length + 1 });
+    if (b.t !== 'photo' || seen.has(photoKey(b)) || !byId.has(b.id)) continue;
+    seen.set(photoKey(b), list.length + 1);
+    list.push({ ...byId.get(b.id)!, n: list.length + 1, ...(b.edit ? { edit: b.edit } : {}) });
   }
-  return { list, numberOf: (id: string) => seen.get(id) ?? 0 };
+  return { list, numberOf: (b: { id: string; edit?: PhotoEdit | null }) => seen.get(photoKey(b)) ?? 0 };
 }
 
 export const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -76,7 +94,7 @@ export function toPlainText(d: ExportDoc) {
   const parts = [d.title, d.byline || ''].filter(Boolean);
   for (const b of d.blocks) {
     if (b.t === 'photo') {
-      const n = numberOf(b.id);
+      const n = numberOf(b);
       if (n) parts.push(`[사진 ${pad2(n)}]`);
     } else if (b.t === 'h') parts.push(`■ ${b.text}`);
     else parts.push(b.text);
@@ -93,7 +111,7 @@ export function toHtmlFragment(d: ExportDoc, src?: (p: ExportPhoto & { n: number
     if (b.t === 'h') out.push(`<h2>${escHtml(b.text)}</h2>`);
     else if (b.t === 'p') out.push(`<p>${escHtml(b.text).replace(/\n/g, '<br>')}</p>`);
     else {
-      const p = list[numberOf(b.id) - 1];
+      const p = list[numberOf(b) - 1];
       if (!p) continue;
       const cap = capOf(p);
       if (!src) {
@@ -132,7 +150,7 @@ export function toMarkdown(d: ExportDoc, src: (p: ExportPhoto & { n: number }) =
     if (b.t === 'h') parts.push(`## ${b.text}`);
     else if (b.t === 'p') parts.push(b.text.replace(/\n/g, '  \n'));
     else {
-      const p = list[numberOf(b.id) - 1];
+      const p = list[numberOf(b) - 1];
       if (p) parts.push(`![${capOf(p) || `사진 ${pad2(p.n)}`}](${src(p)})`);
     }
   }

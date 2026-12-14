@@ -1,6 +1,6 @@
 // 아이폰(WebKit): 여행기 쓰기 창이 넘치지 않고, 사진 고르기 칸의 그림이 칸을 꽉 채운다.
 // 쓰던 자리에서 바로 올린 사진도 사파리에서 그 자리에 그림으로 들어간다
-import { test, expect, createPlan, finishTrip, uploadPhoto, makeJpeg } from './fixtures';
+import { test, expect, createPlan, finishTrip, uploadPhoto, makeJpeg, sampleColors } from './fixtures';
 
 test('여행기 쓰기: 사진 고르기 칸 · 바로 올리기 · 넘침 없음', async ({ page, browser }) => {
   test.setTimeout(150_000);
@@ -41,4 +41,38 @@ test('여행기 쓰기: 사진 고르기 칸 · 바로 올리기 · 넘침 없�
     expect(r.x + r.width).toBeLessThanOrEqual(body.x + body.width + 0.5);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+// 사파리: 돌리고 자른 사진을 CSS(컨테이너 단위)로 그리는 것이 크롬과 같게 보이는지
+test('사진 편집: 1:1 · 돌리기 · 흑백이 사파리에서도 그대로 보인다', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const { url } = await createPlan(page, { place: '도쿄' });
+  await finishTrip(page, browser, url);
+  await page.reload();
+  const rv = page.locator('#review');
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).tap();
+  await rv.locator('.rv-seg').first().fill('첫날');
+  await rv.getByRole('button', { name: '📷 사진 넣기' }).tap();
+  await rv.locator('.rv-up input').setInputFiles({ name: 'rb.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(browser, 'linear-gradient(90deg, #d22 50%, #22d 50%)', 800, 600) });
+  await expect(rv.locator('.rv-fig:not(.is-pending) img')).toHaveCount(1);
+  await rv.getByRole('button', { name: /사진 편집/ }).tap();
+  const dlg = page.locator('.pe-modal[open]');
+  await dlg.getByRole('radio', { name: '1:1' }).tap();
+  await dlg.getByRole('button', { name: '↻ 돌리기' }).tap();
+  await dlg.getByRole('tab', { name: '필터' }).tap();
+  await dlg.getByRole('radio', { name: '흑백' }).tap();
+  const foot = (await dlg.locator('.pe-foot').boundingBox())!;
+  expect(foot.y + foot.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await dlg.getByRole('button', { name: '적용' }).tap();
+  await expect(dlg).toHaveCount(0);
+  const card = rv.locator('.rv-fig .ph-ed');
+  const box = (await card.boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(1, 1);
+  const px = await sampleColors(page, await card.screenshot(), [
+    [0.5, 0.2],
+    [0.5, 0.8],
+  ]);
+  expect(px.px.every(([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) < 14)).toBe(true);
+  const lum = ([r, g, b]: number[]) => (r + g + b) / 3;
+  expect(lum(px.px[0]) - lum(px.px[1])).toBeGreaterThan(12);
 });

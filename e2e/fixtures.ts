@@ -196,13 +196,34 @@ export async function finishTrip(page: Page, browser: import('@playwright/test')
   }
 }
 
-/** 단색 JPEG 한 장 (640×480) */
-export async function makeJpeg(browser: import('@playwright/test').Browser, color: string) {
-  const p2 = await browser.newPage();
-  await p2.setContent(`<div style="width:640px;height:480px;background:${color}"></div>`);
-  const raw = await p2.screenshot({ type: 'jpeg', clip: { x: 0, y: 0, width: 640, height: 480 } });
+/** JPEG 한 장 (기본 640×480, 바탕은 CSS background 값: 단색이나 반반 그림). 폰 설정을 물려받지 않게 데스크톱 크기로 찍는다 */
+export async function makeJpeg(browser: import('@playwright/test').Browser, color: string, w = 640, h = 480) {
+  const p2 = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+  await p2.setContent(`<body style="margin:0"><div style="width:${w}px;height:${h}px;background:${color}"></div></body>`);
+  const raw = await p2.screenshot({ type: 'jpeg', quality: 95, clip: { x: 0, y: 0, width: w, height: h } });
   await p2.close();
   return raw;
+}
+
+/** 그림(PNG·JPEG 바이트)의 몇 군데 색: 점은 폭·높이에 대한 비율 [x, y] */
+export async function sampleColors(page: Page, bytes: Buffer, points: [number, number][]) {
+  return page.evaluate(
+    async ([b64, pts]) => {
+      const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bin]));
+      const c = document.createElement('canvas');
+      c.width = bmp.width;
+      c.height = bmp.height;
+      const g = c.getContext('2d')!;
+      g.drawImage(bmp, 0, 0);
+      return {
+        w: bmp.width,
+        h: bmp.height,
+        px: pts.map(([x, y]) => [...g.getImageData(Math.min(bmp.width - 1, Math.round(x * bmp.width)), Math.min(bmp.height - 1, Math.round(y * bmp.height)), 1, 1).data].slice(0, 3)),
+      };
+    },
+    [bytes.toString('base64'), points] as const
+  );
 }
 
 /** 사진첩에 단색 사진 한 장 (i번째, 사진 정보에 찍은 시각·위치) */

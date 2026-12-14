@@ -1,5 +1,5 @@
 // 폴드(접음·펼침): 긴 여행기 한가운데에 사진 넣기. 도구 줄이 화면 위에 따라오고, 사진은 쓰던 자리에 들어가 화면에 보인다
-import { test, expect, createPlan, finishTrip, uploadPhoto } from './fixtures';
+import { test, expect, createPlan, finishTrip, uploadPhoto, makeJpeg, sampleColors } from './fixtures';
 
 test('긴 글 중간에 사진 넣기: 도구 줄이 따라오고, 넣은 사진이 그 자리에 보인다', async ({ page, browser }) => {
   test.setTimeout(150_000);
@@ -42,5 +42,57 @@ test('긴 글 중간에 사진 넣기: 도구 줄이 따라오고, 넣은 사진
       return f.y >= d.y + d.height - 1 && f.y <= d.y + d.height + 40 && f.y < vh - 80;
     })
     .toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('사진 편집 창: 도구가 화면 안에 들어오고, 모서리를 끌어 자르고, 흑백으로 바꾼다', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const { url } = await createPlan(page, { place: '도쿄' });
+  await finishTrip(page, browser, url);
+  await page.reload();
+  const rv = page.locator('#review');
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).tap();
+  await rv.locator('.rv-seg').first().fill('첫날');
+  await rv.getByRole('button', { name: '📷 사진 넣기' }).tap();
+  await rv.locator('.rv-up input').setInputFiles({ name: 'rb.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(browser, 'linear-gradient(90deg, #d22 50%, #22d 50%)', 800, 600) });
+  await expect(rv.locator('.rv-fig:not(.is-pending) img')).toHaveCount(1);
+  await rv.getByRole('button', { name: /사진 편집/ }).tap();
+  const dlg = page.locator('.pe-modal[open]');
+  await expect(dlg.getByRole('button', { name: '적용' })).toBeVisible();
+  await dlg.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  const vp = page.viewportSize()!;
+  // 창을 굴리지 않아도 사진·도구·적용 단추가 모두 화면 안에
+  const inView = async (sel: string) => {
+    const b = (await dlg.locator(sel).first().boundingBox())!;
+    return b.y >= 0 && b.y + b.height <= vp.height && b.x >= 0 && b.x + b.width <= vp.width;
+  };
+  for (const sel of ['.pe-stage', '.pe-tabs', '.pe-ratios', '.pe-foot']) expect(await inView(sel), sel).toBe(true);
+  // 왼쪽 위 모서리를 안쪽으로 끌면 틀이 줄어든다 (손가락 크기 손잡이)
+  const st = (await dlg.locator('.pe-stage').boundingBox())!;
+  const nw = (await dlg.locator('.pe-nw').boundingBox())!;
+  expect(nw.width).toBeGreaterThanOrEqual(44);
+  await page.mouse.move(nw.x + nw.width / 2, nw.y + nw.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(nw.x + nw.width / 2 + st.width * 0.5, nw.y + nw.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const cb = (await dlg.locator('.pe-crop').boundingBox())!;
+  expect(cb.width / st.width).toBeCloseTo(0.5, 1);
+  await dlg.getByRole('tab', { name: '필터' }).tap();
+  expect(await inView('.pe-filters')).toBe(true);
+  await dlg.getByRole('radio', { name: '흑백' }).tap();
+  await dlg.getByRole('tab', { name: '보정' }).tap();
+  expect(await inView('.pe-adjust')).toBe(true);
+  await dlg.getByRole('button', { name: '적용' }).tap();
+  await expect(dlg).toHaveCount(0);
+  // 오른쪽 반(파랑)만 남고 흑백
+  const card = rv.locator('.rv-fig .ph-ed');
+  const box = (await card.boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo((800 * 0.5) / 600, 1);
+  const px = await sampleColors(page, await card.screenshot(), [
+    [0.3, 0.5],
+    [0.7, 0.5],
+  ]);
+  expect(px.px.every(([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) < 14)).toBe(true);
+  expect(Math.abs(px.px[0][0] - px.px[1][0])).toBeLessThan(10);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

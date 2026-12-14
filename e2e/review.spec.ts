@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Locator } from '@playwright/test';
-import { test, expect, createPlan, newPerson, boardAsGuest, finishTrip, uploadPhoto, makeJpeg } from './fixtures';
+import { test, expect, createPlan, newPerson, boardAsGuest, finishTrip, uploadPhoto, makeJpeg, sampleColors } from './fixtures';
 
 /** 쓰는 칸·읽는 글의 차례: 글 조각(첫 줄)과 사진 */
 const order = (box: Locator) =>
@@ -44,7 +44,13 @@ test('다녀온 여행: 여행기를 쓰고 사진을 넣고, 글자·서식·ZI
   expect(await order(rv.locator('.rv-body'))).toEqual(['글:첫날은 비가 왔다.', '사진', '글:둘째 날은 맑았다.', '사진', '글:']);
   // 글 칸은 내용만큼 늘어나 잘리지 않는다
   for (const t of await rv.locator('.rv-seg').all()) expect(await t.evaluate((el: HTMLTextAreaElement) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-  // 사진 사이 틈을 누르면 그 아래 글 칸 맨 앞에서 쓴다 (맨 끝으로 튀지 않는다)
+  // 사진 사이 틈을 누르면 그 아래 글 칸 맨 앞에서 쓴다 (맨 끝으로 튀지 않는다). 넣은 사진을 보여 주는 스크롤이 멈춘 뒤 잰다
+  await page.waitForFunction(() => {
+    const w = window as unknown as { __y?: number };
+    const same = w.__y === scrollY;
+    w.__y = scrollY;
+    return same;
+  }, null, { polling: 150 });
   const fig = (await rv.locator('.rv-fig').first().boundingBox())!;
   await page.mouse.click(fig.x + fig.width / 2, fig.y + fig.height + 4);
   await page.keyboard.type('그리고 ');
@@ -190,4 +196,96 @@ test('사진첩이 비어도 쓰던 자리에서 바로 올려 넣는다 · 빼�
   const id = url.split('/p/')[1].split('/')[0];
   const saved = await page.evaluate(async (pid) => (await (await fetch(`/api/p/${pid}/reviews`)).json()).reviews[0].body as string, id);
   expect(saved).toMatch(/^첫날은 비가 왔다\.\n\n\[\[사진:[\w-]+[^\]]*\]\]\n\n우산을 샀다\.\n\n\[\[사진:[\w-]+[^\]]*\]\]$/);
+});
+
+/** 회색인가 (흑백 필터), 밝기 */
+const gray = ([r, g, b]: number[]) => Math.max(r, g, b) - Math.min(r, g, b) < 14;
+const lum = ([r, g, b]: number[]) => (r + g + b) / 3;
+
+test('사진 편집: 끌어 자르기 · 1:1 · 돌리기 · 흑백 · 밝기가 쓰는 칸·읽는 글·내려받은 사진에 그대로', async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const { url } = await createPlan(page, { place: '도쿄' });
+  await finishTrip(page, browser, url);
+  await page.reload();
+  const rv = page.locator('#review');
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
+  await rv.locator('.rv-title-in').fill('다듬은 사진');
+  await rv.locator('.rv-seg').first().fill('첫날');
+  await rv.getByRole('button', { name: '📷 사진 넣기' }).click();
+  // 왼쪽 빨강 · 오른쪽 파랑 (800×600): 오른쪽으로 돌리면 빨강이 위, 파랑이 아래
+  await rv.locator('.rv-up input').setInputFiles({ name: 'rb.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(browser, 'linear-gradient(90deg, #d22 50%, #22d 50%)', 800, 600) });
+  await expect(rv.locator('.rv-fig:not(.is-pending) img')).toHaveCount(1);
+
+  await rv.getByRole('button', { name: /사진 편집/ }).click();
+  const dlg = page.locator('.pe-modal[open]');
+  await expect(dlg.getByRole('heading', { name: '사진 편집' })).toBeVisible();
+  // 창이 떠오르는 움직임(0.4초)이 끝난 뒤 잰다
+  await dlg.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  const stage = dlg.locator('.pe-stage');
+  const crop = dlg.locator('.pe-crop');
+  // 오른쪽 아래 모서리를 안쪽으로 끌면 틀이 줄어든다 (왼쪽 위는 그대로)
+  const st = (await stage.boundingBox())!;
+  const se = (await dlg.locator('.pe-se').boundingBox())!;
+  await page.mouse.move(se.x + se.width / 2, se.y + se.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(se.x + se.width / 2 - st.width * 0.3, se.y + se.height / 2 - st.height * 0.3, { steps: 6 });
+  await page.mouse.up();
+  const cb = (await crop.boundingBox())!;
+  expect(cb.width / st.width).toBeCloseTo(0.7, 1);
+  expect(cb.x).toBeCloseTo(st.x, 0);
+  // 1:1 → 가운데 정사각형, 돌리기 → 세로로 선 사진
+  await dlg.getByRole('radio', { name: '1:1' }).click();
+  const sq = (await crop.boundingBox())!;
+  expect(sq.width / sq.height).toBeCloseTo(1, 1);
+  await dlg.getByRole('button', { name: '↻ 돌리기' }).click();
+  const st2 = (await stage.boundingBox())!;
+  expect(st2.height).toBeGreaterThan(st2.width);
+  await dlg.getByRole('tab', { name: '필터' }).click();
+  await dlg.getByRole('radio', { name: '흑백' }).click();
+  await dlg.getByRole('tab', { name: '보정' }).click();
+  const bright = dlg.getByRole('slider', { name: '밝기' });
+  await bright.focus();
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
+  await expect(dlg.locator('.pe-slider', { hasText: '밝기' }).locator('output')).toHaveText('+10');
+  await dlg.getByRole('button', { name: '적용' }).click();
+  await expect(dlg).toHaveCount(0);
+
+  // 쓰는 칸: 정사각형, 흑백, 위(빨강이던 곳)가 아래(파랑이던 곳)보다 밝다
+  const card = rv.locator('.rv-fig .ph-ed');
+  const box = (await card.boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(1, 1);
+  const shot = await sampleColors(page, await card.screenshot(), [
+    [0.5, 0.2],
+    [0.5, 0.8],
+  ]);
+  expect(shot.px.every(gray)).toBe(true);
+  expect(lum(shot.px[0]) - lum(shot.px[1])).toBeGreaterThan(12);
+
+  await rv.getByRole('button', { name: '저장', exact: true }).click();
+  const art = rv.locator('.rv-card').first().locator('.rv-article');
+  await expect(art.locator('.ph-ed')).toHaveCount(1);
+  const ab = (await art.locator('.ph-ed').boundingBox())!;
+  expect(ab.width / ab.height).toBeCloseTo(1, 1);
+  // 편집값은 이 글의 사진 줄에만 (사진첩 원본은 그대로)
+  const id = url.split('/p/')[1].split('/')[0];
+  const saved = await page.evaluate(async (pid) => (await (await fetch(`/api/p/${pid}/reviews`)).json()).reviews[0].body as string, id);
+  expect(saved).toMatch(/^첫날\n\n\[\[사진:[\w-]+ [^|\]]* \|r=90;c=0,0\.125,1,0\.75;f=mono;b=1\.1\]\]$/);
+  const album = await page.evaluate(async (pid) => (await (await fetch(`/api/p/${pid}/photos`)).json()).photos[0], id);
+  expect([album.w, album.h]).toEqual([800, 600]);
+
+  // 내려받은 사진은 다듬은 그대로 구워진다: 600×600 흑백, 위가 더 밝다
+  await rv.locator('.rv-card').first().getByRole('button', { name: '⇪ 내보내기' }).click();
+  const dl = page.waitForEvent('download');
+  await rv.getByRole('button', { name: /사진 1장 \+ 글 내려받기/ }).click();
+  const dir = mkdtempSync(path.join(tmpdir(), 'rv-ed-'));
+  const zip = path.join(dir, 'a.zip');
+  await (await dl).saveAs(zip);
+  const b64 = execFileSync('python3', ['-I', '-c', 'import zipfile,sys,base64; print(base64.b64encode(zipfile.ZipFile(sys.argv[1]).read("photo-01.jpg")).decode())', zip]).toString().trim();
+  const baked = await sampleColors(page, Buffer.from(b64, 'base64'), [
+    [0.5, 0.2],
+    [0.5, 0.8],
+  ]);
+  expect([baked.w, baked.h]).toEqual([600, 600]);
+  expect(baked.px.every(gray)).toBe(true);
+  expect(lum(baked.px[0]) - lum(baked.px[1])).toBeGreaterThan(12);
 });

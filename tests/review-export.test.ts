@@ -45,7 +45,7 @@ describe('여행기 본문', () => {
       ['a1', 1],
       ['b2', 2],
     ]);
-    expect(numberOf('zz')).toBe(0);
+    expect(numberOf({ id: 'zz' })).toBe(0);
   });
 });
 
