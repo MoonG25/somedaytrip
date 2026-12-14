@@ -87,7 +87,18 @@ async function tokyoViaOsaka(page: Page) {
   await page.waitForURL(/\/p\/\w+\//, { timeout: 20_000 });
   await page.locator('.sdt-modal[open]').waitFor();
   await page.click('.sdt-modal[open] .sdt-modal-head button');
-  return page.url().split('?')[0];
+  const url = page.url().split('?')[0];
+  // 운영 도쿄 계획처럼 태그가 탑승권 바로 위 줄에 오게 (태그는 고치기 화면에서만 넣는다)
+  const id = url.split('/p/')[1].split('/')[0];
+  await page.goto(`/p/${id}/edit`);
+  for (const t of ['겨울', '온천', '하코네', '쿠사츠']) {
+    await page.fill('input[name=tagIn]', t);
+    await page.press('input[name=tagIn]', 'Enter');
+  }
+  await page.click('[data-save]');
+  await page.waitForURL(new RegExp(`/p/${id}/`));
+  await expect(page.locator('.plan-tags li')).toHaveCount(4);
+  return url;
 }
 
 /** 승객이 출발일·기간을 고치자고 하고 기장이 반영한다 (오늘 기준 start일, days일) */
@@ -112,7 +123,10 @@ async function moveTrip(page: Page, browser: Browser, url: string, start: number
 
 const TEXTS = [`${BIG} .tk-port b`, `${BIG} .tk-port span`, `${BIG} .tk-via`, `${BIG} .tk-name`, `${BIG} .tk-fields`, `${BIG} .tk-chip`];
 
-/** 좁은 폰(360·393)과 이 기기 폭에서 도장이 글자를 덮지 않는다 */
+// 탑승권 바깥: 위쪽 태그·공개 배지·돌아가기, 옆(좁으면 아래) 남은 날 칸
+const AROUND = ['.plan-hero-top li', '.plan-hero-top .vis-badge', '.plan-hero-top a', '.plan-count .eyebrow', '.plan-count p', '.plan-count b'];
+
+/** 좁은 폰(360·393)과 이 기기 폭에서 도장이 글자를 덮지 않는다. 마스킹테이프는 표 바깥 글자를 덮지 않는다 */
 async function stampClear(page: Page, stamp: string) {
   const own = page.viewportSize()!;
   for (const w of [360, 393, own.width]) {
@@ -122,6 +136,10 @@ async function stampClear(page: Page, stamp: string) {
     await page.waitForTimeout(1300);
     const box = await page.locator(`${BIG} ${stamp}`).boundingBox();
     expect(await overlaps(page, `${BIG} ${stamp}`, TEXTS), `${w}px: 도장(폭 ${Math.round(box!.width)}px)이 덮은 글자`).toEqual([]);
+    for (const tape of ['.ticket--big > .tk-tape:not(.tk-tape--b)', '.ticket--big > .tk-tape--b']) {
+      if (!(await page.locator(tape).count())) continue;
+      expect(await overlaps(page, tape, AROUND), `${w}px: 마스킹테이프(${tape})가 덮은 글자`).toEqual([]);
+    }
   }
 }
 
