@@ -9,13 +9,27 @@ import postgres from 'postgres';
 import type { Item, Photo } from '@/lib/types';
 import { sha256 } from './secret';
 
-/** 저장소 안의 사진 한 장 (올린 사람의 쿠키 값 포함, 화면에 그대로 넘기지 않는다) */
-export interface PhotoRow extends Omit<Photo, 'src' | 'thumb' | 'author'> {
+/** 다듬은 사진의 원본: 파일 키·크기와 다듬은 값(photo-edit의 encodeEdit 꼴) */
+export interface PhotoOrig {
+  e: string;
+  src: string;
+  thumb: string;
+  w: number;
+  h: number;
+}
+
+/** 저장소 안의 사진 한 장 (올린 사람의 쿠키 값 포함, 화면에 그대로 넘기지 않는다).
+ *  다듬었으면 src·thumb·w·h는 다듬어 구운 사진이고, 원본은 edit에 */
+export interface PhotoRow extends Omit<Photo, 'src' | 'thumb' | 'author' | 'edit' | 'orig'> {
   planId: string;
   src: string;
   thumb: string;
   authorId: string;
+  edit?: PhotoOrig | null;
 }
+
+/** 사진 파일 바꾸기: 다듬은 사진으로(edit 있음) 또는 원본으로 되돌리기(edit null) */
+export type PhotoImage = Pick<PhotoRow, 'src' | 'thumb' | 'w' | 'h'> & { edit: PhotoOrig | null };
 
 export const PHOTO_MAX = 400;
 
@@ -95,6 +109,7 @@ export interface PhotoDb {
   add(p: PhotoRow): Promise<void>;
   get(planId: string, id: string): Promise<PhotoRow | null>;
   update(planId: string, id: string, patch: { caption: string }): Promise<void>;
+  setImage(planId: string, id: string, img: PhotoImage): Promise<void>;
   remove(planId: string, id: string): Promise<void>;
 }
 
@@ -135,6 +150,9 @@ class FilePhotoDb implements PhotoDb {
   update(planId: string, id: string, patch: { caption: string }) {
     return this.write((db) => void (db[planId] = (db[planId] || []).map((x) => (x.id === id ? { ...x, ...patch } : x))));
   }
+  setImage(planId: string, id: string, img: PhotoImage) {
+    return this.write((db) => void (db[planId] = (db[planId] || []).map((x) => (x.id === id ? { ...x, ...img } : x))));
+  }
   remove(planId: string, id: string) {
     return this.write((db) => void (db[planId] = (db[planId] || []).filter((x) => x.id !== id)));
   }
@@ -142,6 +160,19 @@ class FilePhotoDb implements PhotoDb {
 
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const ms = (v: unknown) => (v ? new Date(v as string).getTime() : null);
+/** jsonb 칸(드라이버가 풀어 준 값이나 글자) → 원본 정보. 모양이 틀리면 없는 셈 */
+const origOf = (v: unknown): PhotoOrig | null => {
+  let o = v;
+  if (typeof o === 'string') {
+    try {
+      o = JSON.parse(o);
+    } catch {
+      return null;
+    }
+  }
+  const x = o as Partial<PhotoOrig> | null;
+  return x && typeof x.e === 'string' && typeof x.src === 'string' && typeof x.thumb === 'string' && Number(x.w) > 0 && Number(x.h) > 0 ? { e: x.e, src: x.src, thumb: x.thumb, w: Number(x.w), h: Number(x.h) } : null;
+};
 const toRow = (x: R): PhotoRow => ({
   id: x.id,
   planId: x.plan_id,
@@ -158,6 +189,7 @@ const toRow = (x: R): PhotoRow => ({
   authorId: x.author_id,
   authorName: x.author_name,
   createdAt: ms(x.created_at) ?? 0,
+  edit: origOf(x.edit),
 });
 
 class PgPhotoDb implements PhotoDb {
@@ -182,6 +214,10 @@ class PgPhotoDb implements PhotoDb {
   }
   async update(planId: string, id: string, patch: { caption: string }) {
     await this.sql`update photos set caption = ${patch.caption} where plan_id = ${planId} and id = ${id}`;
+  }
+  async setImage(planId: string, id: string, img: PhotoImage) {
+    const edit = img.edit ? JSON.stringify(img.edit) : null;
+    await this.sql`update photos set src = ${img.src}, thumb = ${img.thumb}, w = ${img.w}, h = ${img.h}, edit = ${edit}::jsonb where plan_id = ${planId} and id = ${id}`;
   }
   async remove(planId: string, id: string) {
     await this.sql`delete from photos where plan_id = ${planId} and id = ${id}`;
@@ -212,8 +248,12 @@ export function toPhoto(r: PhotoRow, me: string[] = []): Photo {
     author: sha256(`sdt:${r.authorId}`).slice(0, 12),
     ...(me.includes(r.authorId) ? { mine: true } : {}),
     createdAt: r.createdAt,
+    ...(r.edit ? { edit: r.edit.e, orig: { src: b.url(r.edit.src), thumb: b.url(r.edit.thumb), w: r.edit.w, h: r.edit.h } } : {}),
   };
 }
+
+/** 사진 한 장이 가진 파일 전부 (다듬었으면 원본까지) */
+export const photoFiles = (r: PhotoRow) => [r.src, r.thumb, ...(r.edit ? [r.edit.src, r.edit.thumb] : [])];
 
 /** 찍은 곳에서 가장 가까운 일정 장소 (600m 안) */
 export function nearPlace(items: Item[], lat: number | null, lng: number | null) {

@@ -18,6 +18,7 @@ import '@/styles/stamps.css';
 import '@/styles/ticket-foil.css';
 import '@/styles/packing.css';
 import '@/styles/reviews.css';
+import '@/styles/photo-edit.css';
 import Chrome from '@/components/Chrome';
 import { PLANE } from '@/blog/plans-lib.js';
 import { SITE } from '@/lib/site';

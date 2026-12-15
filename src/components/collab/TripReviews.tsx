@@ -9,7 +9,7 @@ import { makeZip, parseBody, parsePhotoLine, photoFileName, photoLine, photosInO
 import { fmtDot } from '@/blog/util.js';
 import { fixCaret, fromSegs, insertAt, removeAt, segKey, settle, toSegs, type Seg } from '@/lib/review-segs';
 import { toast } from './util';
-import { isImageFile, onPhotoAdded, sendPhoto, withPhoto } from './photo-upload';
+import { isImageFile, onPhotoChange, sendPhoto, withPhoto } from './photo-upload';
 import { myName } from './MetaPanel';
 import { bake, type PhotoEdit } from '@/lib/photo-edit';
 import EditedImg from './EditedImg';
@@ -43,7 +43,7 @@ export default function TripReviews({ plan, owner, initial, photos: initialPhoto
     const r = await fetch(`/api/p/${plan.id}/photos`).catch(() => null);
     if (r?.ok) setPhotos((await r.json()).photos || []);
   };
-  useEffect(() => onPhotoAdded((p) => setPhotos((cur) => withPhoto(cur, p))), []);
+  useEffect(() => onPhotoChange((p) => setPhotos((cur) => withPhoto(cur, p))), []);
 
   return (
     <section className="container trip-reviews" id="review" aria-label="여행기">
@@ -523,7 +523,7 @@ function Editor({ plan, owner, photos, initial, onClose, onSaved }: { plan: Plan
                 <span className="rv-fig-pic">
                   {p ? <EditedImg src={p.thumb} w={p.w} h={p.h} edit={ed} alt={cap} /> : <span className="rv-fig-gone">사진첩에서 지운 사진</span>}
                   {p ? (
-                    <button type="button" className="rv-fig-ed" aria-label={`${cap || '이'} 사진 편집`} onClick={() => setFixing(s.k)}>
+                    <button type="button" className="ph-ed-btn" aria-label={`${cap || '이'} 사진 편집`} onClick={() => setFixing(s.k)}>
                       ✎ 편집
                     </button>
                   ) : null}

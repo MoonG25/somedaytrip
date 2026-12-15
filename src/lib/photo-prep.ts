@@ -48,7 +48,7 @@ async function load(file: File): Promise<HTMLImageElement> {
   return img;
 }
 
-function encode(canvas: HTMLCanvasElement, q: number): Promise<Blob> {
+export function encode(canvas: HTMLCanvasElement, q: number): Promise<Blob> {
   return new Promise((res, rej) =>
     canvas.toBlob(
       (b) => {
@@ -68,6 +68,19 @@ function draw(img: HTMLImageElement, max: number) {
   c.width = Math.max(1, Math.round(img.naturalWidth * s));
   c.height = Math.max(1, Math.round(img.naturalHeight * s));
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
+/** 그린 판(다듬은 사진 등)을 긴 변 max 안으로 줄인 새 판 */
+export function fit(src: HTMLCanvasElement, max: number) {
+  const s = Math.min(1, max / Math.max(src.width, src.height));
+  if (s === 1) return src;
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(src.width * s));
+  c.height = Math.max(1, Math.round(src.height * s));
+  const g = c.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
 

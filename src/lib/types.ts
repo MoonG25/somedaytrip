@@ -204,4 +204,7 @@ export interface Photo {
   /** 지금 보는 사람이 올린 사진 (지울 수 있다) */
   mine?: boolean;
   createdAt: number;
+  /** 다듬은 사진이면: 다듬은 값(photo-edit의 encodeEdit 꼴)과 원본. src·thumb·w·h는 다듬어 구운 사진 */
+  edit?: string;
+  orig?: { src: string; thumb: string; w: number; h: number };
 }

@@ -6,7 +6,7 @@ import { cleanItem } from '@/lib/clean';
 import { repo, users, RepoError, isRepoError } from '@/server';
 import { authorIds, clearOwnerToken, currentUser, ownerToken, savedMine, setOwnerToken, setSavedMine, visitorId } from '@/server/auth';
 import { uid } from '@/server/secret';
-import { blobs, photoDb } from '@/server/photos';
+import { blobs, photoDb, photoFiles } from '@/server/photos';
 import { headers } from 'next/headers';
 import { after } from 'next/server';
 import { allow } from '@/server/limit';
@@ -294,7 +294,7 @@ export async function deletePlan(id: string) {
     await repo().remove(id, await token(id));
     // 사진 정보는 계획과 함께 지워진다(FK). 파일도 지운다
     await blobs()
-      .remove(shots.flatMap((x) => [x.src, x.thumb]))
+      .remove(shots.flatMap(photoFiles))
       .catch((e) => console.error('[photo]', e));
     if (!process.env.DATABASE_URL) for (const x of shots) await photoDb().remove(id, x.id);
     await users().forgetPlan(id);

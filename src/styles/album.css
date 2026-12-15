@@ -343,6 +343,13 @@
   background-clip: text;
   color: transparent;
 }
+/* '✎ 편집'(photo-edit.css의 .ph-ed-btn): 사진 왼쪽 아래 귀퉁이에 (오른쪽 아래 흰 띠엔 HOLO 표).
+   공용 단추 규칙이 이 파일보다 늦게 실리므로 한 단계 더 좁혀 쓴다 */
+.lb-card .lb-ed {
+  z-index: 2;
+  left: 20px;
+  bottom: 48px;
+}
 .lb-info {
   display: grid;
   justify-items: center;
@@ -430,6 +437,10 @@
   }
   .lb-card {
     padding: 8px 8px 30px;
+  }
+  .lb-card .lb-ed {
+    left: 16px;
+    bottom: 38px;
   }
   .lb-card img {
     max-width: calc(100vw - 48px);

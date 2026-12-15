@@ -1,6 +1,7 @@
 'use client';
 // 사진 편집 창: 자르기(비율·돌리기) · 필터 · 보정. 한 번에 한 가지만 펼친다.
-// 바뀌는 건 글에 넣은 그 자리의 사진뿐이다 (사진첩 원본과 다른 사람 글은 그대로)
+// 어디에 입히는지는 부르는 쪽이 정한다: 여행기는 글의 그 자리만, 사진첩은 사진 자체(원본은 남긴다).
+// onApply가 약속(Promise)을 돌려주면 끝날 때까지 '적용'이 저장 중으로 바뀐다 (실패하면 창이 그대로 남는다)
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Photo } from '@/lib/types';
 import { ADJUST, FILTERS, NO_EDIT, centeredCrop, cssFilter, dragCrop, isEdited, normCrop, rotateRight, rotated, type Crop, type Handle, type PhotoEdit } from '@/lib/photo-edit';
@@ -28,7 +29,9 @@ const signed = (v: number) => {
   return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0';
 };
 
-export default function PhotoEditor({ photo, edit, onClose, onApply }: { photo: Photo | null; edit: PhotoEdit | null; onClose: () => void; onApply: (e: PhotoEdit | null) => void }) {
+type Apply = (e: PhotoEdit | null) => void | Promise<unknown>;
+
+export default function PhotoEditor({ photo, edit, onClose, onApply }: { photo: Photo | null; edit: PhotoEdit | null; onClose: () => void; onApply: Apply }) {
   return (
     <Modal open={!!photo} title="사진 편집" onClose={onClose} wide className="pe-modal">
       {photo ? <Body photo={photo} edit={edit} onApply={onApply} /> : null}
@@ -36,8 +39,21 @@ export default function PhotoEditor({ photo, edit, onClose, onApply }: { photo: 
   );
 }
 
-function Body({ photo, edit, onApply }: { photo: Photo; edit: PhotoEdit | null; onApply: (e: PhotoEdit | null) => void }) {
+function Body({ photo, edit, onApply }: { photo: Photo; edit: PhotoEdit | null; onApply: Apply }) {
   const [e, setE] = useState<PhotoEdit>(edit ?? NO_EDIT);
+  const [saving, setSaving] = useState(false);
+  const apply = async () => {
+    const r = onApply(isEdited(e) ? e : null);
+    if (!r) return;
+    setSaving(true);
+    try {
+      await r;
+    } catch {
+      // 알림은 부르는 쪽이 띄운다
+    } finally {
+      setSaving(false);
+    }
+  };
   const [tab, setTab] = useState<Tab>('crop');
   const [ratioKey, setRatioKey] = useState('자유');
   const stage = useRef<HTMLDivElement>(null);
@@ -180,8 +196,8 @@ function Body({ photo, edit, onApply }: { photo: Photo; edit: PhotoEdit | null; 
           >
             원래대로
           </button>
-          <button type="button" className="btn btn--solid" onClick={() => onApply(isEdited(e) ? e : null)}>
-            적용
+          <button type="button" className="btn btn--solid" onClick={apply} disabled={saving} aria-busy={saving || undefined}>
+            {saving ? '저장하는 중…' : '적용'}
           </button>
         </div>
       </div>

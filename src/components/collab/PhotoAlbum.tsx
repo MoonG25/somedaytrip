@@ -4,8 +4,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Photo, Plan } from '@/lib/types';
-import { isImageFile, onPhotoAdded, sendPhoto, withPhoto } from './photo-upload';
+import { isImageFile, onPhotoChange, sendEdit, sendPhoto, withPhoto } from './photo-upload';
+import { decodeEdit, encodeEdit, type PhotoEdit } from '@/lib/photo-edit';
 import Modal from './Modal';
+import PhotoEditor from './PhotoEditor';
 import { toast } from './util';
 import { myName } from './MetaPanel';
 import type { Gallery } from './album-gl';
@@ -50,15 +52,15 @@ export default function PhotoAlbum({ plan, owner, initial }: { plan: Plan; owner
     };
     const t = setInterval(pull, 45_000);
     // 여행기 쓰다가 올린 사진도 바로 꽂는다
-    const off = onPhotoAdded((p) => setPhotos((cur) => withPhoto(cur, p)));
+    const off = onPhotoChange((p) => setPhotos((cur) => withPhoto(cur, p)));
     return () => {
       clearInterval(t);
       off();
     };
   }, [plan.id]);
 
-  // 3D 갤러리: 사진이 바뀌면 다시 놓는다
-  const glKey = sorted.map((p) => p.id + p.holo).join(',');
+  // 3D 갤러리: 사진이 바뀌면(다듬은 사진 포함) 다시 놓는다
+  const glKey = sorted.map((p) => p.id + p.holo + p.thumb).join(',');
   useEffect(() => {
     if (view !== 'gallery' || !sorted.length || !host.current) return;
     let alive = true;
@@ -229,6 +231,7 @@ export default function PhotoAlbum({ plan, owner, initial }: { plan: Plan; owner
             setOpen(null);
           }}
           onCaption={(id, caption) => setPhotos((cur) => cur.map((x) => (x.id === id ? { ...x, caption } : x)))}
+          onPhoto={(p) => setPhotos((cur) => withPhoto(cur, p))}
         />
       ) : null}
 
@@ -253,6 +256,7 @@ function Lightbox({
   onClose,
   onRemove,
   onCaption,
+  onPhoto,
 }: {
   plan: Plan;
   owner: boolean;
@@ -262,8 +266,11 @@ function Lightbox({
   onClose: () => void;
   onRemove: (id: string) => void;
   onCaption: (id: string, caption: string) => void;
+  onPhoto: (p: Photo) => void;
 }) {
   const p = list[index];
+  // 다듬는 사진 (연 순간의 사진: 그 사이 목록이 새로 와도 같은 사진을 고친다)
+  const [fixing, setFixing] = useState<Photo | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const [caption, setCaption] = useState(p.caption);
   useEffect(() => setCaption(p.caption), [p.id, p.caption]);
@@ -272,7 +279,8 @@ function Lightbox({
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      // 편집 창이 떠 있으면 그 창의 키(Esc·화살표)다
+      if (fixing || (e.target as HTMLElement)?.tagName === 'INPUT') return;
       if (e.key === 'Escape') onClose();
       if (e.key === 'ArrowLeft') go(-1);
       if (e.key === 'ArrowRight') go(1);
@@ -324,6 +332,21 @@ function Lightbox({
     if (!r.ok) return toast((await r.json().catch(() => ({}))).error || '저장하지 못했어요', '!');
     onCaption(p.id, caption.trim());
   };
+  /** 다듬기: 원본에서 새로 구워 사진첩의 사진을 바꾼다 (원래대로도 같은 길) */
+  const applyEdit = async (e: PhotoEdit | null) => {
+    const ph = fixing;
+    if (!ph) return;
+    if ((e ? encodeEdit(e) : '') === (ph.edit ?? '')) return setFixing(null);
+    try {
+      const next = await sendEdit(plan.id, ph, e);
+      onPhoto(next);
+      setFixing(null);
+      toast(e ? '사진을 다듬었어요' : '원래 사진으로 되돌렸어요', '✎');
+    } catch (err) {
+      toast((err as Error).message || '저장하지 못했어요', '!');
+      throw err;
+    }
+  };
   const remove = async () => {
     if (!confirm('이 사진을 사진첩에서 지울까요?')) return;
     const r = await fetch(`/api/p/${plan.id}/photos/${p.id}`, { method: 'DELETE' });
@@ -335,65 +358,80 @@ function Lightbox({
   const map = p.lat != null && p.lng != null ? `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}` : null;
   // body 바로 아래에 그린다 (페이지 안에 두면 고정 헤더가 위로 올라온다)
   return createPortal(
-    <div className="lightbox" role="dialog" aria-modal="true" aria-label="사진 크게 보기" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <button type="button" className="lb-close" onClick={onClose} aria-label="닫기">
-        ✕
-      </button>
-      {list.length > 1 ? (
-        <>
-          <button type="button" className="lb-nav prev" onClick={() => go(-1)} aria-label="이전 사진">
-            ‹
-          </button>
-          <button type="button" className="lb-nav next" onClick={() => go(1)} aria-label="다음 사진">
-            ›
-          </button>
-        </>
-      ) : null}
-      <figure className="lb-fig">
-        <div
-          ref={card}
-          className={`lb-card holo-${p.holo}`}
-          onPointerMove={(e) => tilt(e.clientX, e.clientY)}
-          onPointerLeave={untilt}
-          onTouchStart={(e) => (swipe.current = e.touches[0].clientX)}
-          onTouchEnd={(e) => {
-            const s = swipe.current;
-            swipe.current = null;
-            if (s == null) return;
-            const dx = e.changedTouches[0].clientX - s;
-            if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1);
-          }}
-        >
-          <img src={p.src} alt={p.caption || p.place || '여행 사진'} width={p.w} height={p.h} />
-          {p.holo ? <span className="holo-layer" aria-hidden="true" /> : null}
-          {p.holo ? <span className="holo-tag mono">HOLO · {HOLO[p.holo]}</span> : null}
-        </div>
-        <figcaption className="lb-info">
-          <p className="lb-when">{when(plan, timeOf(p))}</p>
-          <p className="lb-where">
-            {p.place ? <b>📍 {p.place}</b> : null}
-            {map ? (
-              <a href={map} target="_blank" rel="noopener noreferrer" className="link-u">
-                {p.place ? '지도' : '📍 찍은 곳 지도'}
-              </a>
-            ) : !p.place ? <span className="faint">위치 정보 없음</span> : null}
-          </p>
-          {canEdit ? (
-            <input className="inp lb-cap" value={caption} maxLength={120} placeholder="한 줄 남기기" onChange={(e) => setCaption(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} />
-          ) : p.caption ? (
-            <p className="lb-cap-text">{p.caption}</p>
-          ) : null}
-          <p className="lb-by faint">
-            {p.authorName}님이 올림 · {index + 1}/{list.length}
+    <>
+      <div className="lightbox" role="dialog" aria-modal="true" aria-label="사진 크게 보기" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <button type="button" className="lb-close" onClick={onClose} aria-label="닫기">
+          ✕
+        </button>
+        {list.length > 1 ? (
+          <>
+            <button type="button" className="lb-nav prev" onClick={() => go(-1)} aria-label="이전 사진">
+              ‹
+            </button>
+            <button type="button" className="lb-nav next" onClick={() => go(1)} aria-label="다음 사진">
+              ›
+            </button>
+          </>
+        ) : null}
+        <figure className="lb-fig">
+          <div
+            ref={card}
+            className={`lb-card holo-${p.holo}`}
+            onPointerMove={(e) => tilt(e.clientX, e.clientY)}
+            onPointerLeave={untilt}
+            onTouchStart={(e) => (swipe.current = e.touches[0].clientX)}
+            onTouchEnd={(e) => {
+              const s = swipe.current;
+              swipe.current = null;
+              if (s == null) return;
+              const dx = e.changedTouches[0].clientX - s;
+              if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1);
+            }}
+          >
+            <img src={p.src} alt={p.caption || p.place || '여행 사진'} width={p.w} height={p.h} />
+            {p.holo ? <span className="holo-layer" aria-hidden="true" /> : null}
+            {p.holo ? <span className="holo-tag mono">HOLO · {HOLO[p.holo]}</span> : null}
             {canEdit ? (
-              <button type="button" className="link-u lb-del" onClick={remove}>
-                지우기
+              <button type="button" className="ph-ed-btn lb-ed" aria-label="사진 편집" onClick={() => setFixing(p)}>
+                ✎ 편집
               </button>
             ) : null}
-          </p>
-        </figcaption>
-      </figure>
-    </div>,
+          </div>
+          <figcaption className="lb-info">
+            <p className="lb-when">{when(plan, timeOf(p))}</p>
+            <p className="lb-where">
+              {p.place ? <b>📍 {p.place}</b> : null}
+              {map ? (
+                <a href={map} target="_blank" rel="noopener noreferrer" className="link-u">
+                  {p.place ? '지도' : '📍 찍은 곳 지도'}
+                </a>
+              ) : !p.place ? <span className="faint">위치 정보 없음</span> : null}
+            </p>
+            {canEdit ? (
+              <input className="inp lb-cap" value={caption} maxLength={120} placeholder="한 줄 남기기" onChange={(e) => setCaption(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} />
+            ) : p.caption ? (
+              <p className="lb-cap-text">{p.caption}</p>
+            ) : null}
+            <p className="lb-by faint">
+              {p.authorName}님이 올림 · {index + 1}/{list.length}
+              {canEdit ? (
+                <button type="button" className="link-u lb-del" onClick={remove}>
+                  지우기
+                </button>
+              ) : null}
+            </p>
+          </figcaption>
+        </figure>
+      </div>
+      {/* 원본에서 다시 다듬는다: 원본 사진과 지난번 다듬은 값으로 연다.
+          크게 보기 바깥에 둔다: 안에 두면 편집 창 바깥을 눌러 닫을 때 그 누름이 크게 보기 배경 누름이 되어 함께 닫힌다 */}
+      <PhotoEditor
+        photo={fixing ? { ...fixing, ...(fixing.orig ?? {}) } : null}
+        edit={fixing?.edit ? decodeEdit(fixing.edit) : null}
+        onClose={() => setFixing(null)}
+        onApply={applyEdit}
+      />
+    </>,
     document.body
   );
 }
