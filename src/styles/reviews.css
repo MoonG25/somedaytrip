@@ -234,6 +234,8 @@
   position: sticky;
   top: calc(var(--sticky-top) + 10px);
   display: grid;
+  /* 칸 높이(max-height)를 목록까지 내려보내 긴 날은 목록 안에서 굴린다 (없으면 목록이 칸 밖으로 흘러넘친다) */
+  grid-template-rows: minmax(0, 1fr);
   max-height: calc(100dvh - var(--sticky-top) - 20px);
   transition: top 0.5s var(--ease-out);
 }
@@ -247,7 +249,7 @@
 }
 .ip-days {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -256,16 +258,12 @@
 }
 .is-side .ip-days {
   flex-wrap: wrap;
-  gap: 5px;
 }
-/* 옆 칸은 좁아서(펼친 폴드 약 236px) 사흘 칩이 한 줄에 들어가게 */
-.is-side .ip-day {
-  padding: 0 8px;
-}
+/* 칩 폭을 아껴 접은 폴드(약 332px)에 닷새, 펼친 폴드 옆 칸(약 216px)에 사흘이 한 줄에 */
 .ip-day {
   flex: none;
   height: 30px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--paper);

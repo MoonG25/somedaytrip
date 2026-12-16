@@ -146,6 +146,16 @@ test('여행기를 쓰면서 일정 보기: 펼치면 글 옆, 접으면 도구 
       .toBe(true);
     expect((await rv.locator('.rv-write').boundingBox())!.width).toBeGreaterThan(420);
     await stillMid();
+    // 일정이 많은 날(실제 도쿄 계획은 하루 17줄)도 칸 밖으로 넘치지 않고 목록 안에서 굴린다: 칸을 낮춰 흉내 낸다
+    const fit = await side.evaluate((el) => {
+      (el as HTMLElement).style.maxHeight = '120px';
+      const list = el.querySelector('.ip-list')!;
+      const r = { panel: el.getBoundingClientRect().bottom, list: list.getBoundingClientRect().bottom, scrolls: list.scrollHeight > list.clientHeight };
+      (el as HTMLElement).style.maxHeight = '';
+      return r;
+    });
+    expect(fit.list).toBeLessThanOrEqual(fit.panel + 0.5);
+    expect(fit.scrolls).toBe(true);
     await page.screenshot({ path: `e2e/out/itin-peek-1216/${info.project.name}-side.png` });
   } else {
     // 접은 폴드: 처음엔 꺼져 있고, 누르면 도구 줄 아래에 (글을 가리지 않을 만큼만)
