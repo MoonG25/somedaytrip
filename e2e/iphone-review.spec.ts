@@ -1,6 +1,6 @@
 // 아이폰(WebKit): 여행기 쓰기 창이 넘치지 않고, 사진 고르기 칸의 그림이 칸을 꽉 채운다.
 // 쓰던 자리에서 바로 올린 사진도 사파리에서 그 자리에 그림으로 들어간다
-import { test, expect, createPlan, finishTrip, uploadPhoto, makeJpeg, sampleColors } from './fixtures';
+import { test, expect, createPlan, finishTrip, uploadPhoto, makeJpeg, sampleColors, seedTrip } from './fixtures';
 
 test('여행기 쓰기: 사진 고르기 칸 · 바로 올리기 · 넘침 없음', async ({ page, browser }) => {
   test.setTimeout(150_000);
@@ -75,4 +75,26 @@ test('사진 편집: 1:1 · 돌리기 · 흑백이 사파리에서도 그대로 
   expect(px.px.every(([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) < 14)).toBe(true);
   const lum = ([r, g, b]: number[]) => (r + g + b) / 3;
   expect(lum(px.px[0]) - lum(px.px[1])).toBeGreaterThan(12);
+});
+
+test('여행기를 쓰면서 일정 보기: 도구 줄 아래에 열리고 넘치지 않는다', async ({ page, browser }, info) => {
+  test.setTimeout(180_000);
+  const { url } = await createPlan(page, { place: '도쿄' });
+  await finishTrip(page, browser, url);
+  await seedTrip(page);
+  await page.reload();
+  const rv = page.locator('#review');
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).tap();
+  const chip = rv.getByRole('button', { name: '🗓 일정' });
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await chip.tap();
+  const it = rv.locator('.rv-dock .rv-itin.is-dock');
+  await expect(it.locator('.ip-title')).toHaveText(['아사쿠사 산책', '점심 라멘']);
+  await it.locator('.ip-day').nth(1).tap();
+  await expect(it.locator('.ip-title')).toHaveText(['시부야 스카이']);
+  const vp = page.viewportSize()!;
+  for (const b of await it.locator('.ip-day').all()) expect((await b.boundingBox())!.x + (await b.boundingBox())!.width).toBeLessThanOrEqual(vp.width);
+  expect((await rv.locator('.rv-tools').boundingBox())!.height).toBeLessThan(44);
+  await page.screenshot({ path: `e2e/out/itin-peek-1216/${info.project.name}-dock.png` });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

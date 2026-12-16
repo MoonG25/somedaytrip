@@ -1,5 +1,5 @@
 // 폴드(접음·펼침): 긴 여행기 한가운데에 사진 넣기. 도구 줄이 화면 위에 따라오고, 사진은 쓰던 자리에 들어가 화면에 보인다
-import { test, expect, createPlan, finishTrip, uploadPhoto, makeJpeg, sampleColors } from './fixtures';
+import { test, expect, createPlan, finishTrip, uploadPhoto, makeJpeg, sampleColors, seedTrip, collectErrors } from './fixtures';
 
 test('긴 글 중간에 사진 넣기: 도구 줄이 따라오고, 넣은 사진이 그 자리에 보인다', async ({ page, browser }) => {
   test.setTimeout(150_000);
@@ -95,4 +95,88 @@ test('사진 편집 창: 도구가 화면 안에 들어오고, 모서리를 끌�
   expect(px.px.every(([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) < 14)).toBe(true);
   expect(Math.abs(px.px[0][0] - px.px[1][0])).toBeLessThan(10);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('여행기를 쓰면서 일정 보기: 펼치면 글 옆, 접으면 도구 줄 아래 (사진 고르기와 번갈아)', async ({ page, browser }, info) => {
+  test.setTimeout(180_000);
+  const errs = collectErrors(page);
+  const { url } = await createPlan(page, { place: '도쿄' });
+  await finishTrip(page, browser, url);
+  await seedTrip(page);
+  await page.reload();
+  const rv = page.locator('#review');
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).tap();
+  await rv.locator('.rv-seg').first().fill(Array.from({ length: 50 }, (_, i) => `줄 ${i + 1} 오늘은 이런 일이 있었다.`).join('\n'));
+  await page.evaluate(() => {
+    const r = document.querySelector('.rv-seg')!.getBoundingClientRect();
+    scrollTo(0, scrollY + r.top + r.height / 2 - innerHeight / 2);
+  });
+  // 크게 굴리면 머리띠가 숨고 도구 줄이 0.5초 동안 올라붙는다: 다 붙은 뒤에 누른다 (도중에 누르면 테스트 도구가 화면을 굴려 버린다)
+  // (움직임이 중간에 바뀌면 취소되므로 끝나기를 기다리지 않고, 도는 것이 없을 때까지 본다)
+  const settle = async () => {
+    await page.waitForTimeout(150); // 굴림에 따라 머리띠가 숨는 것은 한두 프레임 뒤에 시작한다
+    await expect
+      .poll(() => page.evaluate(() => ['.rv-dock', '.site-header'].flatMap((s) => document.querySelector(s)?.getAnimations() ?? []).filter((a) => a.playState === 'running').length), { intervals: [100] })
+      .toBe(0);
+  };
+  /** 화면에 붙은 도구 줄 안을 손가락처럼 누른다. locator.tap은 누르기 전에 '보이게 굴리기'를 하는데,
+   *  크롬은 붙어 있는(sticky) 칸 안의 것을 붙기 전 자리로 계산해 글 위쪽으로 화면을 굴려 버린다 (사람 손가락은 굴리지 않는다) */
+  const finger = async (l: import('@playwright/test').Locator) => {
+    await settle();
+    const b = (await l.boundingBox())!;
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  };
+  await settle();
+  /** 긴 글 한가운데에 그대로 있는지 (일정을 열고 닫아도 글 맨 위로 튀지 않게) */
+  const stillMid = async () => expect((await rv.locator('.rv-seg').first().boundingBox())!.y).toBeLessThan(-400);
+  const vp = page.viewportSize()!;
+  const chip = rv.getByRole('button', { name: '🗓 일정' });
+  // 도구 줄은 한 줄 (일정 단추가 늘어도 접은 폴드에서 두 줄로 넘어가지 않게)
+  expect((await rv.locator('.rv-tools').boundingBox())!.height).toBeLessThan(44);
+  if (vp.width >= 760) {
+    // 펼친 폴드: 글 옆 칸에 처음부터, 글을 굴려도 화면 안에
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    const side = rv.locator('.rv-itin.is-side');
+    await expect(side.locator('.ip-title')).toHaveText(['아사쿠사 산책', '점심 라멘']);
+    await expect
+      .poll(async () => {
+        const b = (await side.boundingBox())!;
+        return b.y >= 0 && b.y < 120 && b.y + b.height <= vp.height;
+      })
+      .toBe(true);
+    expect((await rv.locator('.rv-write').boundingBox())!.width).toBeGreaterThan(420);
+    await stillMid();
+    await page.screenshot({ path: `e2e/out/itin-peek-1216/${info.project.name}-side.png` });
+  } else {
+    // 접은 폴드: 처음엔 꺼져 있고, 누르면 도구 줄 아래에 (글을 가리지 않을 만큼만)
+    await expect(chip).toHaveAttribute('aria-pressed', 'false');
+    await expect(rv.locator('.rv-itin')).toHaveCount(0);
+    await finger(chip);
+    await settle();
+    const dockItin = rv.locator('.rv-dock .rv-itin.is-dock');
+    await expect(dockItin.locator('.ip-title')).toHaveText(['아사쿠사 산책', '점심 라멘']);
+    const d = (await rv.locator('.rv-dock').boundingBox())!;
+    expect(d.y).toBeGreaterThanOrEqual(-0.5);
+    expect(d.y + d.height).toBeLessThanOrEqual(vp.height * 0.62);
+    // 날짜 칩 셋이 한 줄에 다 보인다
+    for (const b of await dockItin.locator('.ip-day').all()) {
+      const r = (await b.boundingBox())!;
+      expect(r.x + r.width).toBeLessThanOrEqual(vp.width);
+    }
+    await finger(dockItin.getByRole('button', { name: /아사쿠사 산책/ }));
+    await expect(dockItin.locator('.ip-memo')).toHaveText('센소지 앞에서 사진');
+    await stillMid();
+    await page.waitForTimeout(400); // 누른 자리 반짝임이 사라진 뒤에 찍는다
+    await page.screenshot({ path: `e2e/out/itin-peek-1216/${info.project.name}-dock.png` });
+    // 사진 넣기를 열면 일정은 닫히고, 일정을 열면 사진 고르기가 닫힌다
+    await finger(rv.getByRole('button', { name: '📷 사진 넣기' }));
+    await expect(rv.locator('.rv-picker')).toBeVisible();
+    await expect(rv.locator('.rv-itin')).toHaveCount(0);
+    await finger(chip);
+    await expect(rv.locator('.rv-picker')).toHaveCount(0);
+    await expect(dockItin).toBeVisible();
+    await stillMid();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(errs).toEqual([]);
 });

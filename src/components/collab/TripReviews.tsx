@@ -3,8 +3,8 @@
 // 본문은 글자 그대로 저장한다: 빈 줄 = 문단, "## " = 소제목, [[사진:id]] 한 줄 = 사진 (src/lib/review-export.ts)
 // 쓰는 화면에서는 사진 줄을 그림으로 보여 준다. 폰·컴퓨터 사진을 그 자리에서 올려 넣을 수도 있다(붙여 넣기·끌어다 놓기도)
 // 쓰는 중인 글은 이 브라우저에 계속 보관한다 (저장 전에 창을 닫아도 남게)
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Photo, Plan, Review } from '@/lib/types';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Item, Photo, Plan, Review } from '@/lib/types';
 import { makeZip, parseBody, parsePhotoLine, photoFileName, photoLine, photosInOrder, safeName, toHtmlFile, toHtmlFragment, toMarkdown, toPlainText, type Block, type ExportDoc } from '@/lib/review-export';
 import { fmtDot } from '@/blog/util.js';
 import { fixCaret, fromSegs, insertAt, removeAt, segKey, settle, toSegs, type Seg } from '@/lib/review-segs';
@@ -14,6 +14,7 @@ import { myName } from './MetaPanel';
 import { bake, type PhotoEdit } from '@/lib/photo-edit';
 import EditedImg from './EditedImg';
 import PhotoEditor from './PhotoEditor';
+import ItinPeek, { hasDated } from './ItinPeek';
 
 const draftKey = (id: string) => `sdt:review-draft:${id}`;
 /** 글 속 사진 줄에 붙일 이름: 장소, 없으면 찍은 날짜·시각 */
@@ -30,7 +31,7 @@ const readDraft = (id: string): { title: string; body: string } | null => {
 };
 const day = (ms: number) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms).replace(/\.\s?/g, '.').replace(/\.$/, '');
 
-export default function TripReviews({ plan, owner, initial, photos: initialPhotos }: { plan: Plan; owner: boolean; initial: Review[]; photos: Photo[] }) {
+export default function TripReviews({ plan, owner, initial, photos: initialPhotos, items = [] }: { plan: Plan; owner: boolean; initial: Review[]; photos: Photo[]; items?: Item[] }) {
   const [reviews, setReviews] = useState<Review[]>(initial);
   const [photos, setPhotos] = useState<Photo[]>(initialPhotos);
   const [editing, setEditing] = useState(false);
@@ -73,6 +74,7 @@ export default function TripReviews({ plan, owner, initial, photos: initialPhoto
           plan={plan}
           owner={owner}
           photos={photos}
+          items={items}
           initial={mineReview}
           onClose={() => setEditing(false)}
           onSaved={(r) => {
@@ -186,6 +188,19 @@ function Article({ blocks, photos }: { blocks: Block[]; photos: Photo[] }) {
 const finePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
 /** 글 조각이 내용만큼 늘어나게: 되는 브라우저는 CSS(field-sizing)로, 아니면 높이를 재서 (재는 동안 화면이 튀지 않게) */
 const autoSizing = () => typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content');
+/** 일정을 글 옆 칸에 둘 만큼 넓은 화면인지 (폴드를 펼치면 옆에, 접으면 도구 줄 아래로) */
+const SIDE_Q = '(min-width: 760px)';
+const useSide = () =>
+  useSyncExternalStore(
+    (on) => {
+      const mq = matchMedia(SIDE_Q);
+      mq.addEventListener('change', on);
+      return () => mq.removeEventListener('change', on);
+    },
+    () => matchMedia(SIDE_Q).matches,
+    () => false
+  );
+const ITIN_KEY = 'sdt:rv-itin';
 const fit = (el: HTMLTextAreaElement) => {
   const y = scrollY;
   el.style.height = 'auto';
@@ -193,7 +208,7 @@ const fit = (el: HTMLTextAreaElement) => {
   if (scrollY !== y) scrollTo(0, y);
 };
 
-function Editor({ plan, owner, photos, initial, onClose, onSaved }: { plan: Plan; owner: boolean; photos: Photo[]; initial?: Review; onClose: () => void; onSaved: (r: Review) => void }) {
+function Editor({ plan, owner, photos, items, initial, onClose, onSaved }: { plan: Plan; owner: boolean; photos: Photo[]; items: Item[]; initial?: Review; onClose: () => void; onSaved: (r: Review) => void }) {
   const [title, setTitle] = useState(initial?.title ?? '');
   // 본문은 [글, 사진, 글 …] 조각으로 쓴다: 사진이 글 사이에 그림으로 보인다 (저장은 글자 그대로, src/lib/review-segs.ts)
   const [segs, setSegs] = useState<Seg[]>(() => toSegs(initial?.body ?? ''));
@@ -206,6 +221,17 @@ function Editor({ plan, owner, photos, initial, onClose, onSaved }: { plan: Plan
   const [name, setName] = useState('');
   const [needName, setNeedName] = useState(false);
   const [picking, setPicking] = useState(false);
+  // 일정 곁눈질: 위의 일정까지 굴려 올라가지 않고 쓰는 자리에서 본다. 켜고 끈 것은 이 기기에 기억 (처음엔 넓은 화면만 켜 둔다)
+  const side = useSide();
+  const canItin = useMemo(() => hasDated(plan, items), [plan, items]);
+  const [itin, setItin] = useState(() => {
+    try {
+      const v = localStorage.getItem(ITIN_KEY);
+      if (v) return v === '1';
+    } catch {}
+    return matchMedia(SIDE_Q).matches;
+  });
+  const showItin = canItin && itin;
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [up, setUp] = useState<{ done: number; total: number } | null>(null);
@@ -384,168 +410,211 @@ function Editor({ plan, owner, photos, initial, onClose, onSaved }: { plan: Plan
   };
 
   return (
-    <div className="rv-editor">
-      {needName ? (
-        <label className="lbl">
-          <span>내 이름</span>
-          <input ref={nameIn} className="inp" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="예: 민지" />
-        </label>
-      ) : null}
-      <input className="inp rv-title-in" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="제목 (예: 비 오는 도쿄 3박 4일)" aria-label="제목" />
-      {/* 긴 글 중간에서도 넣을 수 있게 도구 줄은 화면 위에 붙어 따라온다 */}
-      <div ref={dock} className="rv-dock">
-        <div className="rv-tools" role="toolbar" aria-label="여행기 쓰기 도구">
-          <button type="button" className="chip" aria-pressed={picking} onClick={() => setPicking(!picking)} disabled={preview}>
-            📷 사진 넣기
-          </button>
-          <button type="button" className="chip" onClick={heading} disabled={preview}>
-            소제목
-          </button>
-          <button type="button" className="chip" aria-pressed={preview} onClick={() => setPreview(!preview)}>
-            미리 보기
-          </button>
-          <span className={`rv-count faint${body.length > 30_000 ? ' is-over' : ''}`}>{body.length.toLocaleString()}자</span>
-        </div>
-        {picking && !preview ? (
-          <div className="rv-picker">
-            <p className="faint">누르면 커서 자리에 들어가요. 새로 올린 사진은 사진첩에도 꽂혀요</p>
-            <ul role="list">
-              <li>
-                <label className={`rv-up${up ? ' is-busy' : ''}`}>
-                  <b aria-hidden="true">＋</b>
-                  <span>{up ? `올리는 중 ${up.done}/${up.total}` : '사진 올리기'}</span>
-                  <input
-                    type="file"
-                    accept="image/*,.heic,.heif"
-                    multiple
-                    hidden
-                    disabled={!!up}
-                    onChange={(e) => {
-                      const list = Array.from(e.target.files || []);
-                      e.target.value = '';
-                      void upload(list);
-                    }}
-                  />
-                </label>
-              </li>
-              {photos.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    className={used.has(p.id) ? 'is-used' : ''}
-                    onClick={() => put([{ k: segKey(), t: 'photo', id: p.id, line: photoLine(p.id, photoLabel(p)) }])}
-                    aria-label={`${p.place || '사진'} 넣기${used.has(p.id) ? ' (넣음)' : ''}`}
-                  >
-                    <img src={p.thumb} alt="" loading="lazy" />
-                    {used.has(p.id) ? <i aria-hidden="true">✓</i> : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+    <div className={`rv-editor${showItin && side ? ' has-side' : ''}`}>
+      <div className="rv-write">
+        {needName ? (
+          <label className="lbl">
+            <span>내 이름</span>
+            <input ref={nameIn} className="inp" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="예: 민지" />
+          </label>
         ) : null}
-      </div>
-      {preview ? (
-        <div className="rv-preview">
-          <h3 className="rv-preview-title">{title || '제목 없는 여행기'}</h3>
-          <Article blocks={parseBody(body)} photos={photos} />
+        <input className="inp rv-title-in" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="제목 (예: 비 오는 도쿄 3박 4일)" aria-label="제목" />
+        {/* 긴 글 중간에서도 넣을 수 있게 도구 줄은 화면 위에 붙어 따라온다 */}
+        <div ref={dock} className="rv-dock">
+          <div className="rv-tools" role="toolbar" aria-label="여행기 쓰기 도구">
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={picking}
+              onClick={() => {
+                // 좁은 화면은 도구 줄 아래 한 칸을 사진 고르기와 일정이 번갈아 쓴다
+                if (!picking && !side) setItin(false);
+                setPicking(!picking);
+              }}
+              disabled={preview}
+            >
+              📷 사진 넣기
+            </button>
+            <button type="button" className="chip" onClick={heading} disabled={preview}>
+              소제목
+            </button>
+            <button type="button" className="chip" aria-pressed={preview} onClick={() => setPreview(!preview)}>
+              미리 보기
+            </button>
+            {canItin ? (
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={showItin}
+                onClick={() => {
+                  const v = !showItin;
+                  setItin(v);
+                  if (v && !side) setPicking(false);
+                  try {
+                    localStorage.setItem(ITIN_KEY, v ? '1' : '0');
+                  } catch {}
+                }}
+              >
+                🗓 일정
+              </button>
+            ) : null}
+            <span className={`rv-count faint${body.length > 30_000 ? ' is-over' : ''}`}>{body.length.toLocaleString()}자</span>
+          </div>
+          {picking && !preview ? (
+            <div className="rv-picker">
+              <p className="faint">누르면 커서 자리에 들어가요. 새로 올린 사진은 사진첩에도 꽂혀요</p>
+              <ul role="list">
+                <li>
+                  <label className={`rv-up${up ? ' is-busy' : ''}`}>
+                    <b aria-hidden="true">＋</b>
+                    <span>{up ? `올리는 중 ${up.done}/${up.total}` : '사진 올리기'}</span>
+                    <input
+                      type="file"
+                      accept="image/*,.heic,.heif"
+                      multiple
+                      hidden
+                      disabled={!!up}
+                      onChange={(e) => {
+                        const list = Array.from(e.target.files || []);
+                        e.target.value = '';
+                        void upload(list);
+                      }}
+                    />
+                  </label>
+                </li>
+                {photos.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      className={used.has(p.id) ? 'is-used' : ''}
+                      onClick={() => put([{ k: segKey(), t: 'photo', id: p.id, line: photoLine(p.id, photoLabel(p)) }])}
+                      aria-label={`${p.place || '사진'} 넣기${used.has(p.id) ? ' (넣음)' : ''}`}
+                    >
+                      <img src={p.thumb} alt="" loading="lazy" />
+                      {used.has(p.id) ? <i aria-hidden="true">✓</i> : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {showItin && !side ? (
+            <div className="rv-itin is-dock">
+              <ItinPeek plan={plan} items={items} />
+            </div>
+          ) : null}
         </div>
-      ) : (
-        <div
-          ref={host}
-          className="rv-body"
-          onMouseDown={(e) => {
-            // 글 조각 밖 빈 곳(사진 사이 틈, 맨 아래)을 누르면 그 아래 가장 가까운 글 조각으로. 맨 아래면 끝에 이어 쓴다
-            if (e.target !== e.currentTarget) return;
-            e.preventDefault();
-            const list = [...e.currentTarget.querySelectorAll<HTMLTextAreaElement>('textarea.rv-seg')];
-            const el = list.find((t) => t.getBoundingClientRect().bottom > e.clientY) ?? lastText();
-            if (!el) return;
-            const pos = el.getBoundingClientRect().top > e.clientY ? 0 : el.value.length;
-            el.focus();
-            el.setSelectionRange(pos, pos);
-          }}
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes('Files')) e.preventDefault();
-          }}
-          onDrop={(e) => {
-            const files = Array.from(e.dataTransfer.files);
-            if (!files.length) return;
-            e.preventDefault();
-            const ta = (e.target as HTMLElement).closest('textarea');
-            if (ta?.dataset.k) caret.current = { k: ta.dataset.k, pos: ta === document.activeElement ? ta.selectionStart : ta.value.length };
-            void upload(files);
-          }}
-        >
-          {segs.map((s, i) => {
-            if (s.t === 'text')
+        {preview ? (
+          <div className="rv-preview">
+            <h3 className="rv-preview-title">{title || '제목 없는 여행기'}</h3>
+            <Article blocks={parseBody(body)} photos={photos} />
+          </div>
+        ) : (
+          <div
+            ref={host}
+            className="rv-body"
+            onMouseDown={(e) => {
+              // 글 조각 밖 빈 곳(사진 사이 틈, 맨 아래)을 누르면 그 아래 가장 가까운 글 조각으로. 맨 아래면 끝에 이어 쓴다
+              if (e.target !== e.currentTarget) return;
+              e.preventDefault();
+              const list = [...e.currentTarget.querySelectorAll<HTMLTextAreaElement>('textarea.rv-seg')];
+              const el = list.find((t) => t.getBoundingClientRect().bottom > e.clientY) ?? lastText();
+              if (!el) return;
+              const pos = el.getBoundingClientRect().top > e.clientY ? 0 : el.value.length;
+              el.focus();
+              el.setSelectionRange(pos, pos);
+            }}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              const files = Array.from(e.dataTransfer.files);
+              if (!files.length) return;
+              e.preventDefault();
+              const ta = (e.target as HTMLElement).closest('textarea');
+              if (ta?.dataset.k) caret.current = { k: ta.dataset.k, pos: ta === document.activeElement ? ta.selectionStart : ta.value.length };
+              void upload(files);
+            }}
+          >
+            {segs.map((s, i) => {
+              if (s.t === 'text')
+                return (
+                  <textarea
+                    key={s.k}
+                    data-k={s.k}
+                    ref={(el) => {
+                      if (el) boxes.current.set(s.k, el);
+                      else boxes.current.delete(s.k);
+                    }}
+                    className="rv-seg"
+                    rows={1}
+                    value={s.v}
+                    onChange={(e) => {
+                      caret.current = { k: s.k, pos: e.currentTarget.selectionStart };
+                      commit(segsRef.current.map((x) => (x.k === s.k ? { ...x, v: e.target.value } : x)));
+                    }}
+                    onSelect={track(s.k)}
+                    onBlur={track(s.k)}
+                    onPaste={(e) => {
+                      // 복사한 사진을 붙여 넣으면 그 자리에 올려서 넣는다
+                      const files = Array.from(e.clipboardData.files).filter(isImageFile);
+                      if (!files.length) return;
+                      e.preventDefault();
+                      caret.current = { k: s.k, pos: e.currentTarget.selectionStart };
+                      void upload(files);
+                    }}
+                    placeholder={i === 0 ? '여행 이야기를 자유롭게 적어 주세요.\n\n빈 줄로 문단을 나누고, 사진은 "사진 넣기"로 글 사이에 넣어요.' : '이어 쓰기'}
+                    aria-label={i === 0 ? '본문' : '사진 뒤 본문'}
+                  />
+                );
+              if (s.t === 'pending')
+                return (
+                  <figure key={s.k} data-k={s.k} className="rv-fig is-pending" aria-busy="true">
+                    <span className="rv-fig-pic">{s.preview ? <img src={s.preview} alt="" /> : <span className="rv-fig-ph" />}</span>
+                    <figcaption>올리는 중…</figcaption>
+                  </figure>
+                );
+              const p = byId.get(s.id);
+              const cap = p ? [p.caption, p.place].filter(Boolean).join(' · ') || photoLabel(p) : '';
+              const ed = parsePhotoLine(s.line)?.edit ?? null;
               return (
-                <textarea
-                  key={s.k}
-                  data-k={s.k}
-                  ref={(el) => {
-                    if (el) boxes.current.set(s.k, el);
-                    else boxes.current.delete(s.k);
-                  }}
-                  className="rv-seg"
-                  rows={1}
-                  value={s.v}
-                  onChange={(e) => {
-                    caret.current = { k: s.k, pos: e.currentTarget.selectionStart };
-                    commit(segsRef.current.map((x) => (x.k === s.k ? { ...x, v: e.target.value } : x)));
-                  }}
-                  onSelect={track(s.k)}
-                  onBlur={track(s.k)}
-                  onPaste={(e) => {
-                    // 복사한 사진을 붙여 넣으면 그 자리에 올려서 넣는다
-                    const files = Array.from(e.clipboardData.files).filter(isImageFile);
-                    if (!files.length) return;
-                    e.preventDefault();
-                    caret.current = { k: s.k, pos: e.currentTarget.selectionStart };
-                    void upload(files);
-                  }}
-                  placeholder={i === 0 ? '여행 이야기를 자유롭게 적어 주세요.\n\n빈 줄로 문단을 나누고, 사진은 "사진 넣기"로 글 사이에 넣어요.' : '이어 쓰기'}
-                  aria-label={i === 0 ? '본문' : '사진 뒤 본문'}
-                />
-              );
-            if (s.t === 'pending')
-              return (
-                <figure key={s.k} data-k={s.k} className="rv-fig is-pending" aria-busy="true">
-                  <span className="rv-fig-pic">{s.preview ? <img src={s.preview} alt="" /> : <span className="rv-fig-ph" />}</span>
-                  <figcaption>올리는 중…</figcaption>
+                <figure key={s.k} data-k={s.k} className="rv-fig">
+                  <span className="rv-fig-pic">
+                    {p ? <EditedImg src={p.thumb} w={p.w} h={p.h} edit={ed} alt={cap} /> : <span className="rv-fig-gone">사진첩에서 지운 사진</span>}
+                    {p ? (
+                      <button type="button" className="ph-ed-btn" aria-label={`${cap || '이'} 사진 편집`} onClick={() => setFixing(s.k)}>
+                        ✎ 편집
+                      </button>
+                    ) : null}
+                    <button type="button" className="rv-fig-x" aria-label={`글에서 ${cap || '이'} 사진 빼기`} onClick={() => drop(s.k)}>
+                      ✕
+                    </button>
+                  </span>
+                  {cap ? <figcaption>{cap}</figcaption> : null}
                 </figure>
               );
-            const p = byId.get(s.id);
-            const cap = p ? [p.caption, p.place].filter(Boolean).join(' · ') || photoLabel(p) : '';
-            const ed = parsePhotoLine(s.line)?.edit ?? null;
-            return (
-              <figure key={s.k} data-k={s.k} className="rv-fig">
-                <span className="rv-fig-pic">
-                  {p ? <EditedImg src={p.thumb} w={p.w} h={p.h} edit={ed} alt={cap} /> : <span className="rv-fig-gone">사진첩에서 지운 사진</span>}
-                  {p ? (
-                    <button type="button" className="ph-ed-btn" aria-label={`${cap || '이'} 사진 편집`} onClick={() => setFixing(s.k)}>
-                      ✎ 편집
-                    </button>
-                  ) : null}
-                  <button type="button" className="rv-fig-x" aria-label={`글에서 ${cap || '이'} 사진 빼기`} onClick={() => drop(s.k)}>
-                    ✕
-                  </button>
-                </span>
-                {cap ? <figcaption>{cap}</figcaption> : null}
-              </figure>
-            );
-          })}
+            })}
+          </div>
+        )}
+        <div className="rv-foot">
+          <button type="button" className="btn btn--solid" onClick={save} disabled={busy || !!up}>
+            {up ? '사진 올리는 중…' : busy ? '저장하는 중…' : '저장'}
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={onClose}>
+            닫기
+          </button>
+          {/* 좁은 화면은 도구 줄을 한 줄로 두려고 글자 수를 여기에 (넘치면 도구 줄에도) */}
+          <span className="rv-count is-foot faint" aria-hidden="true">
+            {body.length.toLocaleString()}자
+          </span>
+          <small className="faint">저장 전 글은 이 브라우저에 보관돼요</small>
         </div>
-      )}
-      <div className="rv-foot">
-        <button type="button" className="btn btn--solid" onClick={save} disabled={busy || !!up}>
-          {up ? '사진 올리는 중…' : busy ? '저장하는 중…' : '저장'}
-        </button>
-        <button type="button" className="btn btn--ghost" onClick={onClose}>
-          닫기
-        </button>
-        <small className="faint">저장 전 글은 이 브라우저에 보관돼요</small>
       </div>
+      {showItin && side ? (
+        <aside className="rv-itin is-side" aria-label="일정">
+          <ItinPeek plan={plan} items={items} />
+        </aside>
+      ) : null}
       {(() => {
         const s = fixing ? segs.find((x) => x.k === fixing) : null;
         const ph = s?.t === 'photo' ? parsePhotoLine(s.line) : null;

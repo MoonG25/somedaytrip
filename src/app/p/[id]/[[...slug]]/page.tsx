@@ -119,7 +119,7 @@ export default async function PlanPage({ params }: Props) {
         <LegacyBlock html={renderPlanStory(p, { nowMonth })} plan={p} owner={owner} />
       </PlanShell>
       {albumOpen ? <PhotoAlbum plan={b.plan} owner={owner} initial={shots} /> : null}
-      {reviewsReady && (albumOpen || reviews.length) ? <TripReviews plan={b.plan} owner={owner} initial={reviews} photos={shots} /> : null}
+      {reviewsReady && (albumOpen || reviews.length) ? <TripReviews plan={b.plan} owner={owner} initial={reviews} photos={shots} items={b.items} /> : null}
       <section className="container plan-prep">
         <LegacyBlock html={renderPrep(p, { owner })} plan={p} owner={owner} />
         <BudgetBoard plan={b.plan} owner={owner} pending={pendingMeta(pending).filter((x) => isBudgetOp(x.op) || (x.op.type === 'info' && x.op.field === 'travelers'))} mine={mine} />

@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Locator } from '@playwright/test';
-import { test, expect, createPlan, newPerson, boardAsGuest, finishTrip, uploadPhoto, makeJpeg, sampleColors } from './fixtures';
+import { test, expect, createPlan, newPerson, boardAsGuest, finishTrip, uploadPhoto, makeJpeg, sampleColors, seedTrip, collectErrors } from './fixtures';
 
 /** 쓰는 칸·읽는 글의 차례: 글 조각(첫 줄)과 사진 */
 const order = (box: Locator) =>
@@ -288,4 +288,65 @@ test('사진 편집: 끌어 자르기 · 1:1 · 돌리기 · 흑백 · 밝기가
   expect([baked.w, baked.h]).toEqual([600, 600]);
   expect(baked.px.every(gray)).toBe(true);
   expect(lum(baked.px[0]) - lum(baked.px[1])).toBeGreaterThan(12);
+});
+
+test('여행기를 쓰면서 일정 보기: 글 옆에 붙어 따라오고, 날짜를 고르고, 켜고 끈 것을 기억한다', async ({ page, browser }, info) => {
+  test.setTimeout(180_000);
+  const errs = collectErrors(page);
+  const { url } = await createPlan(page, { place: '도쿄' });
+  await finishTrip(page, browser, url);
+  await seedTrip(page);
+  await page.reload();
+  const rv = page.locator('#review');
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
+  // 넓은 화면은 처음부터 글 옆에 켜져 있다
+  const chip = rv.getByRole('button', { name: '🗓 일정' });
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  const side = rv.locator('.rv-itin.is-side');
+  await expect(side).toBeVisible();
+  await expect(side.locator('.ip-day')).toHaveCount(3);
+  await expect(side.locator('.ip-day').first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(side.locator('.ip-title')).toHaveText(['아사쿠사 산책', '점심 라멘']);
+  await expect(side.locator('.ip-time')).toHaveText(['10:00', '12:30']);
+  // 메모가 있는 줄은 누르면 펼쳐진다
+  await side.getByRole('button', { name: /아사쿠사 산책/ }).click();
+  await expect(side.locator('.ip-memo')).toHaveText('센소지 앞에서 사진');
+  // 글 칸은 넉넉하게 남는다
+  expect((await rv.locator('.rv-write').boundingBox())!.width).toBeGreaterThan(700);
+  // 긴 글 한가운데에서도 일정이 화면 안에 붙어 있다 (위로 굴려 올라가지 않아도)
+  const first = rv.locator('.rv-seg').first();
+  await first.fill(Array.from({ length: 80 }, (_, i) => `줄 ${i + 1} 오늘은 이런 일이 있었다.`).join('\n'));
+  await page.evaluate(() => {
+    const r = document.querySelector('.rv-seg')!.getBoundingClientRect();
+    scrollTo(0, scrollY + r.top + r.height / 2 - innerHeight / 2);
+  });
+  const vh = page.viewportSize()!.height;
+  await expect
+    .poll(async () => {
+      const b = (await side.boundingBox())!;
+      return b.y >= 0 && b.y < 120 && b.y + b.height <= vh;
+    })
+    .toBe(true);
+  await page.screenshot({ path: `e2e/out/itin-peek-1216/${info.project.name}-side.png` });
+  // 다른 날짜: 그날 일정, 비운 날은 비었다고
+  await side.locator('.ip-day').nth(2).click();
+  await expect(side.locator('.ip-empty')).toHaveText('이날 적은 일정이 없어요');
+  await side.locator('.ip-day').nth(1).click();
+  await expect(side.locator('.ip-title')).toHaveText(['시부야 스카이']);
+  // 다시 열면 고른 날짜 그대로
+  await rv.getByRole('button', { name: '닫기' }).click();
+  await rv.getByRole('button', { name: /여행기 쓰기|내 여행기 고치기/ }).click();
+  await expect(side.locator('.ip-day').nth(1)).toHaveAttribute('aria-pressed', 'true');
+  // 끄면 글 칸이 넓어지고, 새로 고쳐도 꺼진 채로
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await expect(rv.locator('.rv-itin')).toHaveCount(0);
+  await page.reload();
+  await rv.getByRole('button', { name: /여행기 쓰기|내 여행기 고치기/ }).click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await expect(rv.locator('.rv-itin')).toHaveCount(0);
+  await chip.click();
+  await expect(side).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(errs).toEqual([]);
 });

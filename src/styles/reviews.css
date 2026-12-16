@@ -171,6 +171,31 @@
   margin-left: auto;
   font-size: 12.5px;
 }
+.rv-count.is-foot {
+  display: none;
+}
+/* 좁은 화면: 도구 줄을 한 줄에 (사진 넣기 · 소제목 · 미리 보기 · 일정). 글자 수는 저장 단추 옆으로 */
+@media (max-width: 620px) {
+  .rv-tools {
+    gap: 6px;
+  }
+  .rv-tools .chip {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13.5px;
+  }
+  .rv-tools .rv-count:not(.is-over) {
+    display: none;
+  }
+  .rv-count.is-foot {
+    display: inline;
+  }
+}
+@media (max-width: 380px) {
+  .rv-tools .chip {
+    padding: 0 10px;
+  }
+}
 /* 도구 줄: 긴 글 중간에서 사진을 넣을 때도 손 닿는 곳에 (화면 위 머리띠 아래에 붙는다) */
 .rv-dock {
   position: sticky;
@@ -182,6 +207,170 @@
   padding: 8px clamp(16px, 2.4vw, 24px);
   background: var(--paper);
   transition: top 0.5s var(--ease-out);
+}
+
+/* ---------- 쓰면서 보는 일정 (ItinPeek) ----------
+   넓은 화면: 글 옆 칸에 붙어 따라온다. 좁은 화면: 도구 줄 아래 (사진 고르기와 번갈아) */
+.rv-write {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.rv-editor.has-side {
+  grid-template-columns: minmax(0, 1fr) clamp(236px, 30%, 320px);
+  column-gap: clamp(16px, 2.4vw, 24px);
+  align-items: start;
+}
+.has-side .rv-dock {
+  margin-right: 0;
+  padding-right: 0;
+}
+.rv-itin {
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--field);
+}
+.rv-itin.is-side {
+  position: sticky;
+  top: calc(var(--sticky-top) + 10px);
+  display: grid;
+  max-height: calc(100dvh - var(--sticky-top) - 20px);
+  transition: top 0.5s var(--ease-out);
+}
+.ip {
+  display: grid;
+  gap: 8px;
+}
+.is-side .ip {
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+.ip-days {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ip-days::-webkit-scrollbar {
+  display: none;
+}
+.is-side .ip-days {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+/* 옆 칸은 좁아서(펼친 폴드 약 236px) 사흘 칩이 한 줄에 들어가게 */
+.is-side .ip-day {
+  padding: 0 8px;
+}
+.ip-day {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.ip-day[aria-pressed='true'] {
+  border-color: var(--dc);
+  box-shadow: inset 0 -2px 0 var(--dc);
+  color: var(--ink);
+}
+.ip-day:hover {
+  background: var(--paper-2);
+}
+.ip-list {
+  display: grid;
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.is-dock .ip-list {
+  max-height: min(176px, 27vh);
+}
+.ip-line {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 12px;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.ip-line:hover {
+  background: var(--paper);
+}
+/* 장소·메모가 있는 줄: 누르면 펼쳐진다 */
+button.ip-line::after {
+  content: '▾';
+  font-size: 10px;
+  color: var(--ink-3);
+  transition: transform 0.2s;
+}
+button.ip-line[aria-expanded='true']::after {
+  transform: rotate(180deg);
+}
+.ip-time {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ip-title {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ip-row.k-move .ip-title {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.ip-row.is-maybe .ip-title {
+  color: var(--ink-3);
+}
+.ip-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+.ip-more {
+  margin: 0 4px 6px 54px;
+  padding: 4px 10px;
+  border-left: 2px solid var(--dc);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.ip-more p {
+  margin: 0;
+}
+.ip-more p + p {
+  margin-top: 4px;
+}
+.ip-memo {
+  white-space: pre-line;
+}
+.ip-empty {
+  padding: 10px 4px;
+  font-size: 13px;
 }
 
 /* 본문: 한 장의 종이에 글 조각과 사진이 차례로 놓인다 (글 조각은 테두리 없는 칸, 내용만큼 늘어난다) */

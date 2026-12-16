@@ -122,7 +122,15 @@ export async function openMore(page: Page) {
 
 /** 그날 일정 추가 (기장은 바로, 승객은 바구니로) */
 export async function addItem(page: Page, { day = 1, title, time, place, memo }: { day?: number; title: string; time?: string; place?: string; memo?: string }) {
-  await page.locator('.itin-day').nth(day - 1).locator('.itin-add').click();
+  const dayEl = page.locator('.itin-day').nth(day - 1);
+  // 좁은 화면에서는 그린 뒤에 첫날 말고는 접힌다: 추가 단추가 안 보이면 그날을 펴고 넣는다
+  const add = dayEl.locator('.itin-add');
+  try {
+    await add.click({ timeout: 3000 });
+  } catch {
+    await dayEl.locator('.itin-fold[aria-expanded="false"]').click();
+    await add.click();
+  }
   await page.locator('.sdt-modal[open] .item-form').waitFor();
   await page.locator('.sdt-modal[open] .item-form input.inp').first().fill(title);
   if (time) await setTime(page, time);
@@ -233,3 +241,10 @@ export async function uploadPhoto(page: Page, browser: import('@playwright/test'
   await expect(page.locator('#album .eyebrow')).toContainText(`${i + 1}장`);
 }
 
+
+/** 다녀온 여행의 일정 몇 줄 (여행기를 쓰면서 보는 일정 테스트): 첫날 둘(하나는 메모), 둘째 날 하나, 셋째 날은 비운다 */
+export async function seedTrip(page: Page) {
+  await addItem(page, { day: 1, title: '아사쿠사 산책', time: '10:00', memo: '센소지 앞에서 사진' });
+  await addItem(page, { day: 1, title: '점심 라멘', time: '12:30' });
+  await addItem(page, { day: 2, title: '시부야 스카이', time: '16:00' });
+}
