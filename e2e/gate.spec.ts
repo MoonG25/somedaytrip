@@ -9,20 +9,26 @@ test('승객: 처음엔 수속, 스텁을 잡아 뜯으면 입장, 다시 오면
   await g.fill('[aria-label="승객 이름"]', '지민');
   await g.click('text=탑승권 받기');
   await expect(g.locator('.bg-pass')).toContainText('지민');
-  // 조금만 당기면 제자리
+  // 절취선은 점선이 아니라 구멍 줄 (스텁 가장자리를 파낸다)
+  expect(await g.locator('.boarding-gate .ticket-link .tk-stub').evaluate((e) => getComputedStyle(e).maskImage)).toContain('radial-gradient');
+  // 조금만 당기면 절취선 한쪽 끝만 찢기고 입장하지 않는다. 놓아도 찢긴 데는 다시 붙지 않는다
   const box = (await g.locator('.boarding-gate .tk-stub').boundingBox())!;
   await g.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await g.mouse.down();
   await g.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 5);
   await g.mouse.up();
   await expect(g.locator('.boarding-gate')).toBeVisible();
-  await g.waitForTimeout(500); // 제자리로 돌아가는 애니메이션(0.22초)이 끝난 뒤
-  // 충분히 당기면 뜯긴다
+  await g.waitForTimeout(500); // 놓은 조각이 눕는 움직임(0.24초)이 끝난 뒤
+  await expect(g.locator('.boarding-gate .tk-flap')).toHaveCount(1);
+  const torn = await g.locator('.boarding-gate .ticket-link .tk-stub').evaluate((e) => e.style.clipPath);
+  expect(torn).toMatch(/^inset\(\d/); // 위쪽 끝부터 찢겼다 (아래로 비스듬히 당겼으니)
+  // 충분히 당기면 끝까지 찢겨 떨어진다
   await g.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await g.mouse.down();
   for (let i = 1; i <= 8; i++) await g.mouse.move(box.x + box.width / 2 + i * 18, box.y + box.height / 2 + i * 10);
   await g.mouse.up();
   await expect(g.locator('.boarding-gate')).toHaveCount(0);
+  await expect(g.locator('.tk-tear-layer')).toHaveCount(0); // 날아간 조각이 남지 않는다
   await expect(g.locator('.role-bar.is-guest')).toContainText('PASSENGER');
   await g.reload();
   await expect(g.locator('.boarding-gate')).toBeHidden();

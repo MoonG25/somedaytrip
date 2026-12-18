@@ -5,6 +5,9 @@
 :root {
   --ticket: #fbf9f3;
   --ticket-line: color-mix(in oklab, var(--ink) 22%, transparent);
+  /* 절취선 구멍 너머로 보이는 그늘, 찢긴 본문 단면 */
+  --perf-shade: rgb(70 50 20 / 0.32);
+  --scar: rgb(120 100 70 / 0.3);
   --tone-booked: #2e9e58;
   --tone-preparing: #d68910;
   --tone-planning: var(--accent);
@@ -19,6 +22,8 @@
 }
 :root[data-theme='dark'] {
   --ticket: #1c1c22;
+  --perf-shade: rgb(0 0 0 / 0.8);
+  --scar: rgb(236 232 222 / 0.55);
   --tone-booked: #6fe09a;
   --tone-preparing: #ffc857;
   --tone-dream: #8fb3ff;
@@ -645,6 +650,9 @@
 .ticket {
   --stub: 150px;
   --notch: 13px;
+  /* 절취선: 구멍 간격·반지름 (ticket.js의 PERF·HOLE과 같게) */
+  --perf: 9px;
+  --hole: 2.2px;
   --tk-shadow: 0 16px 26px rgb(40 28 5 / 0.13), 0 2px 3px rgb(40 28 5 / 0.08);
   position: relative;
   isolation: isolate;
@@ -685,9 +693,10 @@
   grid-template-columns: minmax(0, 1fr) var(--stub);
   min-height: 280px;
   border-radius: 22px;
-  background: var(--ticket);
   color: var(--ink);
   overflow: hidden;
+  /* 구멍 너머 그늘(::before, z-index -1)이 탑승권 밖으로 내려가지 않게 */
+  isolation: isolate;
   /* 절취선 위·아래 반원 홈 */
   -webkit-mask:
     radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 97%, #000) top / 100% 51% no-repeat,
@@ -696,7 +705,21 @@
     radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 97%, #000) top / 100% 51% no-repeat,
     radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
 }
+/* 절취선은 종이를 뚫은 구멍 줄. 본문·스텁 가장자리에서 구멍을 반쪽씩 파내면 맞붙어 둥근 구멍이 된다.
+   그래서 탑승권 바탕은 본문(.tk-main)에 두고(스텁은 사진이 덮는다), 구멍 너머에는 탑승권이 바닥에 드리운 그늘이 보인다.
+   스텁을 뜯으면(ticket.js) 본문 가장자리에 반쪽 구멍이 남는다 */
+.ticket-link::before {
+  content: '';
+  position: absolute;
+  grid-area: 1 / 2;
+  inset: 0 auto 0 -4px;
+  z-index: -1;
+  width: 8px;
+  background: linear-gradient(90deg, transparent, var(--perf-shade) 30% 70%, transparent);
+  pointer-events: none;
+}
 .tk-main {
+  --cut: radial-gradient(circle var(--hole) at 100% 50%, #0000 calc(var(--hole) - 0.7px), #000 var(--hole)) 0 50% / 100% var(--perf) repeat-y;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -704,6 +727,9 @@
   gap: 14px;
   padding: 22px 26px 20px;
   min-width: 0;
+  background: var(--ticket);
+  -webkit-mask: var(--cut);
+  mask: var(--cut);
 }
 .guilloche {
   position: absolute;
@@ -894,9 +920,17 @@
   align-content: space-between;
   justify-items: start;
   gap: 10px;
-  padding: 20px 18px 18px 22px;
+  padding: 20px 18px 18px 24px;
   color: #fff;
-  border-left: 2px dashed var(--ticket-line);
+  /* 절취선 구멍 반쪽 + 양 끝 반원 홈 (뜯겨 나간 스텁에도 그대로 남게 스텁이 직접 파낸다) */
+  --cut:
+    radial-gradient(circle var(--hole) at 0 50%, #0000 calc(var(--hole) - 0.7px), #000 var(--hole)) 0 50% / 100% var(--perf) repeat-y,
+    radial-gradient(circle var(--notch) at 0 0, #0000 calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle var(--notch) at 0 100%, #0000 calc(var(--notch) - 0.5px), #000 var(--notch));
+  -webkit-mask: var(--cut);
+  -webkit-mask-composite: source-in;
+  mask: var(--cut);
+  mask-composite: intersect;
 }
 .tk-photo {
   position: absolute;
@@ -974,7 +1008,7 @@
 .ticket .glare {
   border-radius: 22px;
 }
-.ticket.is-draft .ticket-link {
+.ticket.is-draft .tk-main {
   background: repeating-linear-gradient(-45deg, var(--ticket), var(--ticket) 14px, color-mix(in oklab, var(--ticket) 94%, var(--ink)) 14px, color-mix(in oklab, var(--ticket) 94%, var(--ink)) 15px);
 }
 
@@ -1028,11 +1062,21 @@
     -webkit-mask: none;
     mask: none;
   }
+  .ticket-link::before {
+    grid-area: 2 / 1;
+    inset: -4px 0 auto;
+    width: auto;
+    height: 8px;
+    background: linear-gradient(180deg, transparent, var(--perf-shade) 30% 70%, transparent);
+  }
+  .tk-main {
+    --cut: radial-gradient(circle var(--hole) at 50% 100%, #0000 calc(var(--hole) - 0.7px), #000 var(--hole)) 50% 0 / var(--perf) 100% repeat-x;
+  }
   .tk-stub {
+    --cut: radial-gradient(circle var(--hole) at 50% 0, #0000 calc(var(--hole) - 0.7px), #000 var(--hole)) 50% 0 / var(--perf) 100% repeat-x;
     grid-template-columns: auto auto 1fr;
     align-items: center;
-    border-left: 0;
-    border-top: 2px dashed var(--ticket-line);
+    padding: 22px 18px 18px 22px;
     min-height: 96px;
   }
   .tk-stub .barcode {
@@ -1081,7 +1125,7 @@
   font-size: 54px;
 }
 .ticket--big .tk-stub {
-  padding: 28px 24px;
+  padding: 28px 24px 28px 26px;
 }
 
 /* ==========================================================================
@@ -2149,6 +2193,10 @@
   100% { opacity: 0.78; transform: scale(1) rotate(8deg); }
 }
 @container (max-width: 540px) {
+  /* 큰 탑승권이 세로가 되면 절취선이 위에 온다 (예전 점선 테두리 2px만큼 띄운 자리 그대로) */
+  .ticket--big .tk-stub {
+    padding: 30px 24px 28px;
+  }
   /* 좁은 탑승권: 항로 위 한가운데에 찍는다. 큰 탑승권 규칙(top 36%)보다 앞서게 같은 무게로 — 안 그러면 경유 도시를 덮는다.
      가운데 기준이라야 좁은 폰에서도 출발 코드(SEL)에 붙지 않는다 */
   .tk-stamp--arrived,

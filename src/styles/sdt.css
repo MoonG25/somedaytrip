@@ -1743,34 +1743,72 @@ body:has(.basket) .toasts {
   z-index: 50;
 }
 
-/* 탑승권 찢기: 스텁 복제본이 맨 위 층에서 날아가고, 원래 자리는 비운다 */
-.tk-tear {
-  position: fixed;
-  z-index: 3000;
-  display: grid;
-  pointer-events: none;
-  border-radius: 0 22px 22px 0;
-  overflow: hidden;
+/* 탑승권 뜯기 (ticket.js): 끊어진 만큼만 들리는 스텁 조각(.tk-flap), 찢긴 단면의 섬유, 다 뜯긴 뒤 맨 위 층 */
+.tk-flap {
+  position: absolute;
+  z-index: 2;
   transform-origin: 0 0;
-  box-shadow: 0 18px 30px rgb(40 28 5 / 0.25);
+  touch-action: none;
+  /* 들린 만큼(--bend 0~1) 그림자가 진다. 스텁이 구멍·홈으로 파여 있어 상자 그림자 대신 모양을 따르는 그림자 */
+  filter: drop-shadow(0 calc(var(--bend, 0) * 8px) calc(var(--bend, 0) * 9px) rgb(30 20 5 / calc(var(--bend, 0) * 0.3)));
 }
-.tk-tear .tk-stub {
+.tk-flap > .tk-stub {
   height: 100%;
+  overflow: hidden;
 }
-/* 바탕을 본문에만 두면 가로형(스텁 오른쪽)·세로형(스텁 아래) 모두 스텁 자리가 빈다 */
+.tk-flap-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgb(25 15 0 / calc(var(--bend, 0) * 0.14));
+  pointer-events: none;
+}
+/* 사진을 인쇄한 종이가 찢기면 속의 흰 종이가 드러난다 */
+.tk-fiber {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.tk-fiber path {
+  fill: #fbf8f0;
+}
+.tk-scar {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.tk-scar path {
+  fill: var(--scar);
+}
+/* 뜯는 동안 기울기·광택은 멈춘다 (기울어진 본문과 들린 조각이 어긋나지 않게) */
 .ticket.tearing .ticket-link {
-  background: transparent;
+  transform: none;
+  transition: none;
 }
-.ticket.tearing .tk-main {
-  background: var(--ticket);
-}
-.ticket.tearing .tk-stub,
 .ticket.tearing .tk-holo,
 .ticket.tearing .glare {
   visibility: hidden;
 }
-.ticket.tearing::before {
-  opacity: 0;
+/* 다 뜯기면 그림자 판은 남은 본문만큼, 구멍 그늘은 걷는다 (본문 가장자리의 반쪽 구멍 너머로 바닥이 보인다) */
+.ticket.torn::before {
+  inset: var(--plate, 2px 4px 0);
+}
+.ticket.torn .ticket-link::before {
+  display: none;
+}
+.ticket.grabbing,
+.ticket.grabbing * {
+  cursor: grabbing;
+}
+.ticket.tk-tear-layer {
+  position: fixed;
+  z-index: 3000;
+  pointer-events: none;
+}
+.ticket.tk-tear-layer::before {
+  content: none;
 }
 
 /* 인원 · 1인당/다 같이 */
@@ -2094,11 +2132,17 @@ body:has(.basket) .toasts {
 html.gate-open {
   overflow: hidden;
 }
+/* 수속 화면은 본문(main, z-index 1) 안에 있어 머리줄(z-index 1000)이 그 위로 올라온다. 수속 동안은 머리줄을 숨긴다 */
+html.gate-open .site-header {
+  visibility: hidden;
+}
 .boarding-gate {
   position: fixed;
   inset: 0;
   z-index: 2000;
   overflow-y: auto;
+  /* 반쯤 뜯겨 벌어진 스텁이 화면 밖으로 나가도 옆으로 밀리지 않게 */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   background:
     radial-gradient(1200px 600px at 50% -10%, var(--accent-soft), transparent 70%),
@@ -2148,10 +2192,6 @@ html.gate-open {
   0%, 70%, 100% { transform: none; }
   80% { transform: translate(5px, 2px) rotate(1.4deg); }
   90% { transform: translate(-1px, 0) rotate(-0.4deg); }
-}
-.tk-tear.grabbing {
-  cursor: grabbing;
-  box-shadow: 0 24px 50px -16px rgb(20 15 5 / 0.45);
 }
 .bg-pass {
   margin: 10px 0 0;
