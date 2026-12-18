@@ -350,3 +350,55 @@ test('여행기를 쓰면서 일정 보기: 글 옆에 붙어 따라오고, 날�
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   expect(errs).toEqual([]);
 });
+
+test('기장이 쓴 여행기는 다른 기기에서도 기장으로 들어오면 고친다 (글은 한 편 그대로, 승객·쿠키 위조는 못 고친다)', async ({ page, browser }) => {
+  const { url, id } = await createPlan(page, { place: '도쿄', pw: 'captain1' });
+  await finishTrip(page, browser, url);
+  await page.reload();
+  const rv = page.locator('#review');
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
+  await rv.locator('.rv-title-in').fill('기장의 도쿄');
+  await rv.locator('.rv-seg').first().fill('컴퓨터에서 쓴 첫 줄.');
+  await rv.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(rv.locator('.rv-card')).toHaveCount(1);
+
+  // 다른 기기(폴드): 수속에서 기장 비밀번호로 들어오면 내 글로 알아본다
+  const { page: m, ctx } = await newPerson(browser, { viewport: { width: 416, height: 581 }, isMobile: true, hasTouch: true });
+  await m.goto(url);
+  await m.fill('[aria-label="기장 비밀번호"]', 'captain1');
+  await m.click('text=기장 인증');
+  await m.click('text=뜯고 탑승하기');
+  await m.locator('.boarding-gate').waitFor({ state: 'detached' });
+  const mrv = m.locator('#review');
+  await expect(mrv.getByRole('button', { name: '내 여행기 고치기' })).toBeVisible();
+  await expect(mrv.locator('.rv-by')).toContainText('(나)');
+  await mrv.getByRole('button', { name: '내 여행기 고치기' }).click();
+  await expect(mrv.locator('.rv-title-in')).toHaveValue('기장의 도쿄');
+  await mrv.locator('.rv-seg').first().fill('컴퓨터에서 쓴 첫 줄.\n폴드에서 고친 둘째 줄.');
+  await mrv.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(mrv.locator('.rv-card')).toHaveCount(1);
+  await expect(mrv.locator('.rv-card .rv-article')).toContainText('폴드에서 고친 둘째 줄.');
+  await ctx.close();
+
+  // 처음 쓴 기기에서도 여전히 내 글, 한 편 그대로
+  await page.reload();
+  await expect(rv.locator('.rv-card')).toHaveCount(1);
+  await expect(rv.getByRole('button', { name: '내 여행기 고치기' })).toBeVisible();
+
+  // 승객은 기장 글을 고칠 수 없다
+  const { page: g, ctx: gctx } = await newPerson(browser);
+  await boardAsGuest(g, url, '준호');
+  await expect(g.locator('#review').getByRole('button', { name: '✍️ 여행기 쓰기' })).toBeVisible();
+  await g.locator('#review .rv-card .rv-head').click();
+  await expect(g.locator('#review').getByRole('button', { name: '고치기' })).toHaveCount(0);
+  await gctx.close();
+
+  // 방문자 쿠키를 손으로 기장 값('o:계획')으로 바꿔도 기장 글의 주인이 되지 못한다
+  const { page: f, ctx: fctx } = await newPerson(browser);
+  await fctx.addCookies([{ name: 'sdt_uid', value: `o:${id}`, url }]);
+  await boardAsGuest(f, url, '가짜');
+  await expect(f.locator('#review').getByRole('button', { name: '내 여행기 고치기' })).toHaveCount(0);
+  const res = await f.evaluate(async (pid) => (await fetch(`/api/p/${pid}/reviews`)).json(), id);
+  expect(res.reviews.some((r: { mine?: boolean }) => r.mine)).toBe(false);
+  await fctx.close();
+});

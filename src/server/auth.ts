@@ -38,7 +38,9 @@ export async function clearOwnerToken(id: string) {
 /** 이 브라우저의 승객 id. 제안 철회 같은 "내가 보낸 것" 확인에 쓴다 */
 export async function visitorId(create = false) {
   const jar = await cookies();
+  // 우리가 만든 꼴(uid: 영소문자·숫자)만 믿는다. 쿠키를 손으로 'u:…'·'o:…'로 바꿔 계정·기장 글의 주인 행세를 못 하게
   let v = jar.get('sdt_uid')?.value;
+  if (v && !/^[a-z0-9]{8,40}$/.test(v)) v = undefined;
   if (!v && create) {
     v = uid(16);
     jar.set('sdt_uid', v, { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: YEAR });

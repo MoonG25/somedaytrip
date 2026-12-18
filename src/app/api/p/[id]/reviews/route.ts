@@ -4,7 +4,7 @@ import { repo } from '@/server';
 import { authorIds, currentUser, isOwner, visitorId } from '@/server/auth';
 import { allow, clientIp } from '@/server/limit';
 import { uid } from '@/server/secret';
-import { REVIEW_BODY_MAX, REVIEW_TITLE_MAX, reviewDb, toReview } from '@/server/reviews';
+import { REVIEW_BODY_MAX, REVIEW_TITLE_MAX, captainAuthor, reviewAuthors, reviewDb, toReview } from '@/server/reviews';
 
 export const runtime = 'nodejs';
 
@@ -13,7 +13,7 @@ const fail = (error: string, status = 400) => NextResponse.json({ error }, { sta
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!(await repo().get(id))) return fail('계획을 찾을 수 없어요', 404);
-  const me = await authorIds();
+  const me = reviewAuthors(await authorIds(), id, await isOwner(id));
   return NextResponse.json({ reviews: (await reviewDb().list(id)).map((r) => toReview(r, me)) });
 }
 
@@ -30,11 +30,15 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (text.length > REVIEW_BODY_MAX) return fail(`본문은 ${REVIEW_BODY_MAX.toLocaleString()}자까지예요`);
   const u = await currentUser();
   const owner = await isOwner(id);
-  const authorId = u ? `u:${u.id}` : (await visitorId(true))!;
+  // 기장 글은 기장에 묶는다(어느 기기에서든 고친다). 승객은 계정, 없으면 이 브라우저
+  const authorId = owner ? captainAuthor(id) : u ? `u:${u.id}` : (await visitorId(true))!;
   const name = (u?.nick || (owner ? b.plan.ownerName : '') || String(body?.authorName ?? '').trim()).slice(0, 20) || '승객';
   const now = Date.now();
-  const prev = await reviewDb().byAuthor(id, [authorId, ...(await authorIds())]);
-  const row = { id: prev?.id ?? uid(10), planId: id, authorId: prev?.authorId ?? authorId, authorName: name, title, body: text, createdAt: prev?.createdAt ?? now, updatedAt: now };
+  const db = reviewDb();
+  const mine = await db.byAuthor(id, [authorId]);
+  const prev = mine ?? (await db.byAuthor(id, reviewAuthors(await authorIds(), id, owner)));
+  // 기장이 예전에 이 브라우저(쿠키)·계정으로 쓴 글이면, 고쳐 저장하는 김에 기장 글로 옮긴다
+  const row = { id: prev?.id ?? uid(10), planId: id, authorId: owner ? authorId : (prev?.authorId ?? authorId), authorName: name, title, body: text, createdAt: prev?.createdAt ?? now, updatedAt: now };
   await reviewDb().save(row);
   return NextResponse.json({ review: toReview(row, [row.authorId]) });
 }

@@ -33,6 +33,13 @@ const day = (ms: number) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/S
 
 export default function TripReviews({ plan, owner, initial, photos: initialPhotos, items = [] }: { plan: Plan; owner: boolean; initial: Review[]; photos: Photo[]; items?: Item[] }) {
   const [reviews, setReviews] = useState<Review[]>(initial);
+  // 서버가 새 목록을 주면(기장 인증 직후·30초마다 새로 받기) 따라간다. 안 그러면 다른 기기에서 기장으로 들어와도
+  // 자기 글을 못 알아보고, 다른 사람이 새로 쓴 글도 새로 고칠 때까지 안 보인다
+  const [given, setGiven] = useState(initial);
+  if (given !== initial) {
+    setGiven(initial);
+    setReviews(initial);
+  }
   const [photos, setPhotos] = useState<Photo[]>(initialPhotos);
   const [editing, setEditing] = useState(false);
   const [reading, setReading] = useState<string | null>(null);

@@ -16,7 +16,7 @@ import PackingSim from '@/components/collab/PackingSim';
 import TripReviews from '@/components/collab/TripReviews';
 import TodayNext from '@/components/collab/TodayNext';
 import { photoDb, toPhoto } from '@/server/photos';
-import { reviewDb, toReview } from '@/server/reviews';
+import { reviewAuthors, reviewDb, toReview } from '@/server/reviews';
 import { ago } from '@/components/collab/util';
 import { opCounts } from '@/lib/proposals';
 import { pendingMeta, isBudgetOp } from '@/lib/meta';
@@ -84,7 +84,7 @@ export default async function PlanPage({ params }: Props) {
   let reviewsReady = true;
   const reviews = await reviewDb()
     .list(id)
-    .then((rows) => rows.map((r) => toReview(r, me)))
+    .then((rows) => rows.map((r) => toReview(r, reviewAuthors(me, id, owner))))
     .catch((e) => {
       console.error('[reviews]', e);
       reviewsReady = false;

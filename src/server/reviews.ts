@@ -101,7 +101,7 @@ class PgReviewDb implements ReviewDb {
   async save(r: ReviewRow) {
     await this.sql`insert into reviews (id, plan_id, author_id, author_name, title, body, created_at, updated_at)
       values (${r.id}, ${r.planId}, ${r.authorId}, ${r.authorName}, ${r.title}, ${r.body}, ${new Date(r.createdAt)}, ${new Date(r.updatedAt)})
-      on conflict (id) do update set author_name = excluded.author_name, title = excluded.title, body = excluded.body, updated_at = excluded.updated_at`;
+      on conflict (id) do update set author_id = excluded.author_id, author_name = excluded.author_name, title = excluded.title, body = excluded.body, updated_at = excluded.updated_at`;
   }
   async remove(planId: string, id: string) {
     await this.sql`delete from reviews where plan_id = ${planId} and id = ${id}`;
@@ -116,6 +116,13 @@ export function reviewDb(): ReviewDb {
   globalThis.__sdtReviews ??= process.env.DATABASE_URL ? new PgReviewDb(process.env.DATABASE_URL) : new FileReviewDb();
   return globalThis.__sdtReviews;
 }
+
+/** 기장이 쓴 여행기의 쓴 사람 값. 브라우저 쿠키가 아니라 "이 계획의 기장"에 묶어서,
+ *  기장으로 들어온 기기(비밀번호·계정)면 어디서든 자기 글로 알아보고 고친다 */
+export const captainAuthor = (planId: string) => `o:${planId}`;
+
+/** 여행기에서 "나"로 치는 값들: 이 브라우저·계정, 기장이면 기장 글까지 */
+export const reviewAuthors = (me: string[], planId: string, owner: boolean) => (owner ? [...me, captainAuthor(planId)] : me);
 
 /** 화면에 넘기는 모양 (쓴 사람 쿠키 값 대신 '내 글' 표시만) */
 export function toReview(r: ReviewRow, me: string[] = []): Review {
