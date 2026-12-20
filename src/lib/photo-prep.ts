@@ -42,7 +42,7 @@ async function load(file: File): Promise<HTMLImageElement> {
     await img.decode();
   } catch {
     URL.revokeObjectURL(url);
-    throw new Error(/hei[cf]/i.test(file.type || file.name) ? 'HEIC 사진은 이 브라우저에서 열 수 없어요. 휴대폰에서 올리거나 JPG로 바꿔 주세요' : '사진을 열 수 없어요');
+    throw new Error(/hei[cf]/i.test(file.type || file.name) ? 'HEIC 사진은 이 브라우저에서 열 수 없어요. JPG로 바꿔서 올려 주세요' : '사진을 열 수 없어요');
   }
   URL.revokeObjectURL(url);
   return img;

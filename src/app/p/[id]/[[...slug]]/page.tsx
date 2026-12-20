@@ -22,6 +22,7 @@ import { ago } from '@/components/collab/util';
 import { opCounts } from '@/lib/proposals';
 import { pendingMeta, isBudgetOp } from '@/lib/meta';
 import { SITE } from '@/lib/site';
+import { OG_REV } from '@/lib/og-rev';
 import type { HistoryKind, ProposalStatus } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -44,8 +45,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: { canonical: url },
     // 링크 공개는 친구끼리만: 검색엔진에는 싣지 않는다 (링크 미리보기는 그대로 뜬다)
     robots: p.visibility === 'public' ? { index: true, follow: true } : { index: false, follow: false },
-    openGraph: { type: 'article', url, title: p.title, description: desc.slice(0, 160), siteName: SITE.name, locale: 'ko_KR', images: [{ url: `/p/${p.id}/opengraph-image?v=${p.version}-${p.updatedAt}`, width: 1200, height: 630, alt: p.title }] },
-    twitter: { card: 'summary_large_image', title: p.title, description: desc.slice(0, 160), images: [`/p/${p.id}/opengraph-image?v=${p.version}-${p.updatedAt}`] },
+    openGraph: { type: 'article', url, title: p.title, description: desc.slice(0, 160), siteName: SITE.name, locale: 'ko_KR', images: [{ url: `/p/${p.id}/opengraph-image?v=${OG_REV}.${p.version}-${p.updatedAt}`, width: 1200, height: 630, alt: p.title }] },
+    twitter: { card: 'summary_large_image', title: p.title, description: desc.slice(0, 160), images: [`/p/${p.id}/opengraph-image?v=${OG_REV}.${p.version}-${p.updatedAt}`] },
   };
 }
 

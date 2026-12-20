@@ -7,3 +7,4 @@ export function donut(budget: Record<string, number>): string;
 export function bindDonut(root: ParentNode): void;
 export function tearStub(ticket: HTMLElement): Promise<void>;
 export function grabStub(ticket: HTMLElement, onTear: () => void): () => void;
+export function security(p: any, tk: { from: string[]; to: string }): { serial: string; micro: string; tape: string };

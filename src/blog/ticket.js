@@ -46,7 +46,7 @@ export function readyRing(pct, size = 44) {
 const TAPES = ['#efc3c0', '#bfdccb', '#c6d3ef', '#efdc9f', '#d9c9ec'];
 
 /** 보안 인쇄 조각: 빨간 일련번호(계획 주소가 드러나지 않게 해시로), 미세 문자, 테이프 색 */
-function security(p, tk) {
+export function security(p, tk) {
   const h = hashStr('sdt-no:' + (p.id || p.slug || p.title || ''));
   const head = /^[A-Z]{2}/.test(tk.to) ? tk.to.slice(0, 2) : 'SD';
   const line = `SOMEDAYTRIP·${tk.from[0]}→${tk.to}·${p.target ? fmtDot(p.target) : 'SOMEDAY'}·`;
