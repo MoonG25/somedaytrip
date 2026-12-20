@@ -7,7 +7,7 @@
 // 사진 파일 이름은 영문·숫자를 권한다. 그래서 사진은 ZIP 안 JPEG 파일(photo-01.jpg)로 주고,
 // 복사하는 글에는 사진 대신 [사진 01] 자리 표시를 둔다. 남의 블로그가 우리 저장소 사진 주소를 직접 걸지 않게 한다(무료 전송량).
 
-import { decodeEdit, encodeEdit, type PhotoEdit } from './photo-edit';
+import { decodeEdit, encodeEdit, outSize, type PhotoEdit } from './photo-edit';
 
 /** 사진 블록의 edit: 그 자리에서 다듬은 값 (돌리기·자르기·색, src/lib/photo-edit.ts) */
 export type Block = { t: 'p'; text: string } | { t: 'h'; text: string } | { t: 'q'; text: string } | { t: 'hr' } | { t: 'photo'; id: string; edit?: PhotoEdit };
@@ -84,6 +84,39 @@ export function parseBody(body: string): Block[] {
 /** 읽는 데 걸리는 시간(분): 한국어 글은 1분에 500자쯤 */
 export const readMinutes = (blocks: Block[]) => Math.max(1, Math.round(blocks.reduce((n, b) => n + ('text' in b ? b.text.replace(/\s+/g, '').length : 0), 0) / 500));
 /** 첫 사진 (목록의 대표 그림) */
+export type PhotoBlock = Extract<Block, { t: 'photo' }>;
+/** 읽는 글의 덩이: 사이에 글 없이 붙은 사진 둘 이상은 한 줄 슬라이드(run)로 묶는다 (한꺼번에 넣은 사진).
+ *  keep: 보여 줄 사진만 남긴다 (사진첩에서 지운 사진을 빼고 묶는다) */
+export function groupPhotos(blocks: Block[], keep: (b: PhotoBlock) => boolean = () => true): (Block | { t: 'run'; photos: PhotoBlock[] })[] {
+  const out: (Block | { t: 'run'; photos: PhotoBlock[] })[] = [];
+  let run: PhotoBlock[] = [];
+  const end = () => {
+    if (run.length > 1) out.push({ t: 'run', photos: run });
+    else if (run.length) out.push(run[0]);
+    run = [];
+  };
+  for (const b of blocks) {
+    if (b.t === 'photo') {
+      if (keep(b)) run.push(b);
+      continue;
+    }
+    end();
+    out.push(b);
+  }
+  end();
+  return out;
+}
+
+/** 사진 한 장의 가로/세로 (다듬어 자르거나 돌렸으면 다듬은 모양으로) */
+export const photoAr = (w: number, h: number, edit?: PhotoEdit | null) => {
+  if (!(w > 0 && h > 0)) return undefined;
+  if (!edit || (!edit.rot && !edit.crop)) return w / h;
+  const o = outSize(w, h, edit);
+  return o.w / o.h;
+};
+/** 한 줄 슬라이드 틀의 가로/세로: 묶음에서 가장 세로로 긴 사진에 맞춘다 (0.8 ~ 1.78 사이로). 모르는 비율은 3:2로 본다 */
+export const runAr = (ars: (number | undefined)[]) => Math.min(1.78, Math.max(0.8, Math.min(...ars.map((a) => a || 1.5))));
+
 export const firstPhoto = (blocks: Block[]) => blocks.find((b): b is Extract<Block, { t: 'photo' }> => b.t === 'photo');
 
 export interface ExportPhoto {

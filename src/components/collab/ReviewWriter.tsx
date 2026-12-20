@@ -5,11 +5,11 @@
 //   아래: 사진 · 소제목 · 인용 · 구분선 · 일정   (자판이 올라오면 자판 바로 위에)
 // 본문은 글자 그대로 저장한다 (src/lib/review-export.ts). 쓰는 중인 글은 이 기기에도 계속 보관한다(저장 전에 창이 닫혀도).
 // 임시저장은 서버에 나만 보는 글로 (다른 기기에서 이어 쓴다), 발행은 같이 간 사람이 읽는 글로.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Item, Photo, Plan, Review } from '@/lib/types';
-import { parsePhotoLine, photoLine } from '@/lib/review-export';
-import { exitWords, fromSegs, insertAt, isWords, removeAt, segKey, settle, toSegs, toText, toWords, type Seg } from '@/lib/review-segs';
+import { parsePhotoLine, photoAr, photoLine, runAr } from '@/lib/review-export';
+import { exitWords, fromSegs, insertAt, isWords, removeAt, segKey, segRuns, settle, toSegs, toText, toWords, type Seg } from '@/lib/review-segs';
 import { toast } from './util';
 import { isImageFile, onPhotoChange, sendPhoto, withPhoto } from './photo-upload';
 import { myName } from './MetaPanel';
@@ -18,6 +18,7 @@ import EditedImg from './EditedImg';
 import PhotoEditor from './PhotoEditor';
 import ItinPeek, { hasDated } from './ItinPeek';
 import { capOf } from './ReviewArticle';
+import PhotoSlides from './PhotoSlides';
 
 const draftKey = (id: string) => `sdt:review-draft:${id}`;
 /** 이 기기에서 쓰던 글. base: 어느 저장본(서버에 저장한 때) 위에서 고치던 글인지 (처음 쓰는 글이면 0) */
@@ -399,6 +400,45 @@ export default function ReviewWriter({ plan, items, photos: initialPhotos, initi
     commit(set(v));
   };
 
+  /** 사진 한 장의 비율 (올리는 중이면 모름) */
+  const segAr = (s: Extract<Seg, { t: 'photo' | 'pending' }>) => {
+    if (s.t !== 'photo') return undefined;
+    const p = byId.get(s.id);
+    return p ? photoAr(p.w, p.h, parsePhotoLine(s.line)?.edit ?? null) : undefined;
+  };
+  /** 글 사이 사진 (slide: 한 줄 슬라이드 안의 한 장) */
+  const pic = (s: Extract<Seg, { t: 'photo' | 'pending' }>, slide: boolean) => {
+    const wrap = (inner: ReactNode) => (slide ? <span className="rv-slide-box">{inner}</span> : inner);
+    if (s.t === 'pending')
+      return (
+        <figure key={s.k} data-k={s.k} className={`rv-fig is-pending${slide ? ' rv-slide' : ''}`} aria-busy="true">
+          {wrap(<span className="rv-fig-pic">{s.preview ? <img src={s.preview} alt="" /> : <span className="rv-fig-ph" />}</span>)}
+          <figcaption>올리는 중…</figcaption>
+        </figure>
+      );
+    const p = byId.get(s.id);
+    const cap = p ? capOf(p) || photoLabel(p) : '';
+    const ed = parsePhotoLine(s.line)?.edit ?? null;
+    return (
+      <figure key={s.k} data-k={s.k} className={`rv-fig${slide ? ' rv-slide' : ''}`}>
+        {wrap(
+          <span className="rv-fig-pic">
+            {p ? <EditedImg src={p.src} w={p.w} h={p.h} edit={ed} alt={cap} /> : <span className="rv-fig-gone">사진첩에서 지운 사진</span>}
+            {p ? (
+              <button type="button" className="ph-ed-btn" aria-label={`${cap || '이'} 사진 편집`} onClick={() => setFixing(s.k)}>
+                ✎ 편집
+              </button>
+            ) : null}
+            <button type="button" className="rv-fig-x" aria-label={`글에서 ${cap || '이'} 사진 빼기`} onClick={() => drop(s.k)}>
+              ✕
+            </button>
+          </span>
+        )}
+        {cap ? <figcaption>{cap}</figcaption> : null}
+      </figure>
+    );
+  };
+
   const box = (s: Extract<Seg, { t: 'text' | 'h' | 'q' }>, i: number, extra: Record<string, unknown>) => (
     <textarea
       key={s.k}
@@ -503,7 +543,15 @@ export default function ReviewWriter({ plan, items, photos: initialPhotos, initi
                 void upload(files);
               }}
             >
-              {segs.map((s, i) => {
+              {segRuns(segs).map((it) => {
+                // 한꺼번에 넣은 사진(사이 글이 빈 사진들)은 읽는 글처럼 한 줄 슬라이드로
+                if (it.t === 'run')
+                  return (
+                    <PhotoSlides key={`run-${it.list[0].s.k}`} ar={runAr(it.list.map(({ s }) => segAr(s)))}>
+                      {it.list.map(({ s }) => pic(s, true))}
+                    </PhotoSlides>
+                  );
+                const { s, i } = it;
                 if (s.t === 'text')
                   return box(s, i, {
                     className: 'rv-seg',
@@ -520,32 +568,7 @@ export default function ReviewWriter({ plan, items, photos: initialPhotos, initi
                       </button>
                     </div>
                   );
-                if (s.t === 'pending')
-                  return (
-                    <figure key={s.k} data-k={s.k} className="rv-fig is-pending" aria-busy="true">
-                      <span className="rv-fig-pic">{s.preview ? <img src={s.preview} alt="" /> : <span className="rv-fig-ph" />}</span>
-                      <figcaption>올리는 중…</figcaption>
-                    </figure>
-                  );
-                const p = byId.get(s.id);
-                const cap = p ? capOf(p) || photoLabel(p) : '';
-                const ed = parsePhotoLine(s.line)?.edit ?? null;
-                return (
-                  <figure key={s.k} data-k={s.k} className="rv-fig">
-                    <span className="rv-fig-pic">
-                      {p ? <EditedImg src={p.src} w={p.w} h={p.h} edit={ed} alt={cap} /> : <span className="rv-fig-gone">사진첩에서 지운 사진</span>}
-                      {p ? (
-                        <button type="button" className="ph-ed-btn" aria-label={`${cap || '이'} 사진 편집`} onClick={() => setFixing(s.k)}>
-                          ✎ 편집
-                        </button>
-                      ) : null}
-                      <button type="button" className="rv-fig-x" aria-label={`글에서 ${cap || '이'} 사진 빼기`} onClick={() => drop(s.k)}>
-                        ✕
-                      </button>
-                    </span>
-                    {cap ? <figcaption>{cap}</figcaption> : null}
-                  </figure>
-                );
+                return pic(s, false);
               })}
             </div>
           </div>

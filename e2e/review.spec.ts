@@ -11,6 +11,7 @@ const order = (box: Locator) =>
   box.evaluate((el) =>
     [...el.children].map((c) => {
       if (c.tagName === 'FIGURE') return c.classList.contains('is-pending') ? '올리는 중' : '사진';
+      if (c.classList.contains('rv-slides')) return `슬라이드:${c.querySelectorAll('figure').length}`;
       if (c.tagName === 'HR' || c.classList.contains('rv-hr')) return '구분선';
       const v = ((c as HTMLTextAreaElement).value ?? c.textContent ?? '').split('\n')[0];
       if (c.tagName === 'H2' || c.classList.contains('rv-h')) return `소제목:${v}`;
@@ -296,7 +297,13 @@ test('사진첩이 비어도 쓰던 자리에서 바로 올려 넣는다 · 빼�
   await expect(bar(page).getByRole('button', { name: '사진 올리는 중…' })).toBeDisabled();
   await expect(page.locator('.rv-fig:not(.is-pending) img')).toHaveCount(2);
   await expect(page.locator('.rv-fig.is-pending')).toHaveCount(0);
-  expect(await order(body(page))).toEqual(['글:첫날은 비가 왔다.', '사진', '글:', '사진', '글:우산을 샀다.']);
+  // 한꺼번에 넣은 두 장은 아래로 쌓지 않고 한 줄 슬라이드 (넘기면 2 / 2)
+  expect(await order(body(page))).toEqual(['글:첫날은 비가 왔다.', '슬라이드:2', '글:우산을 샀다.']);
+  const slides = body(page).locator('.rv-slides');
+  await expect(slides.locator('.rv-slides-count')).toHaveText('1 / 2');
+  await slides.getByRole('button', { name: '다음 사진' }).click();
+  await expect(slides.locator('.rv-slides-count')).toHaveText('2 / 2');
+  await expect(slides.getByRole('button', { name: '다음 사진' })).toBeDisabled();
   await expect(page.locator('.rv-picker .is-used')).toHaveCount(2);
 
   // 빼기: 글에서만 빠지고(사진첩엔 남음) 앞뒤 글이 이어진다

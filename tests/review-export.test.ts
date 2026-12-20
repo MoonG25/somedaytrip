@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { crc32, makeZip, parseBody, photosInOrder, toHtmlFragment, toMarkdown, toPlainText } from '../src/lib/review-export';
+import { crc32, groupPhotos, makeZip, parseBody, photosInOrder, runAr, toHtmlFragment, toMarkdown, toPlainText } from '../src/lib/review-export';
 
 const body = `첫날은 비가 왔다.
 우산을 샀다.
@@ -115,5 +115,26 @@ describe('인용 · 구분선 · # 소제목', () => {
     expect(toPlainText(d)).toBe('도쿄\n\n■ 12월 6일\n\n첫날.\n\n“여행은\n사람이다”\n\n* * *\n\n끝.\n');
     expect(toHtmlFragment(d)).toContain('<blockquote><p>여행은<br>사람이다</p></blockquote>\n<hr>');
     expect(toMarkdown(d, () => '')).toContain('> 여행은  \n> 사람이다  \n\n---\n\n끝.');
+  });
+});
+
+describe('한꺼번에 넣은 사진은 한 줄 슬라이드로 묶는다', () => {
+  const shape = (body: string, keep?: (id: string) => boolean) =>
+    groupPhotos(parseBody(body), keep && ((b) => keep(b.id))).map((x) => (x.t === 'run' ? `묶음:${x.photos.map((p) => p.id).join(',')}` : x.t === 'photo' ? `사진:${x.id}` : x.t));
+  it('글 없이 붙은 사진 둘 이상은 한 묶음, 한 장은 그대로', () => {
+    expect(shape('가\n\n[[사진:a]]\n\n[[사진:b 센소지]]\n\n나\n\n[[사진:c]]')).toEqual(['p', '묶음:a,b', 'p', '사진:c']);
+  });
+  it('소제목·구분선·인용이 끼면 따로', () => {
+    expect(shape('[[사진:a]]\n## 둘째 날\n[[사진:b]]\n---\n[[사진:c]]\n> 좋았다\n[[사진:d]]')).toEqual(['사진:a', 'h', '사진:b', 'hr', '사진:c', 'q', '사진:d']);
+  });
+  it('사진첩에서 지운 사진은 빼고 묶는다', () => {
+    expect(shape('[[사진:a]]\n\n[[사진:b]]\n\n[[사진:c]]', (id) => id !== 'b')).toEqual(['묶음:a,c']);
+    expect(shape('[[사진:a]]\n\n[[사진:b]]', (id) => id !== 'b')).toEqual(['사진:a']);
+  });
+  it('틀 비율은 가장 세로로 긴 사진에 맞추고 0.8 ~ 1.78 사이', () => {
+    expect(runAr([1.5, 0.75, 1.78])).toBe(0.8);
+    expect(runAr([1.5, 1.2])).toBe(1.2);
+    expect(runAr([3, 2.5])).toBe(1.78);
+    expect(runAr([undefined, 1.6])).toBe(1.5);
   });
 });

@@ -1,7 +1,7 @@
 // 여행기 쓰기 조각: 본문 ↔ [글, 사진, 글 …] 왕복, 쓰는 자리에 사진 끼우기·빼기, 올리는 중인 사진
 import { describe, expect, it } from 'vitest';
 import { parseBody } from '../src/lib/review-export';
-import { exitWords, fromSegs, insertAt, removeAt, settle, toSegs, toText, toWords, type Seg } from '../src/lib/review-segs';
+import { exitWords, fromSegs, insertAt, removeAt, segRuns, settle, toSegs, toText, toWords, type Seg } from '../src/lib/review-segs';
 
 const shape = (s: Seg[]) => s.map((x) => (x.t === 'text' ? `T:${x.v}` : x.t === 'photo' ? `P:${x.id}` : x.t === 'h' ? `H:${x.v}` : x.t === 'q' ? `Q:${x.v}` : x.t === 'hr' ? 'R' : 'U'));
 const photo = (id: string): Seg => ({ k: `p-${id}`, t: 'photo', id, line: `[[사진:${id} 센소지]]` });
@@ -104,5 +104,25 @@ describe('소제목 · 인용 · 구분선', () => {
   });
   it('비어 있는 소제목·인용은 저장하지 않는다', () => {
     expect(fromSegs([{ k: 'a', t: 'text', v: '가' }, { k: 'b', t: 'h', v: '  ' }, { k: 'c', t: 'text', v: '' }, { k: 'd', t: 'q', v: '' }, { k: 'e', t: 'text', v: '나' }])).toBe('가\n\n나');
+  });
+});
+
+describe('쓰는 화면의 한 줄 슬라이드', () => {
+  const shape = (segs: Seg[]) => segRuns(segs).map((x) => (x.t === 'run' ? `묶음:${x.list.map(({ s }) => (s.t === 'photo' ? s.id : '올리는 중')).join(',')}` : x.s.t));
+  it('사이 글이 빈 사진은 묶고, 글이 있으면 따로', () => {
+    expect(shape(toSegs('가\n\n[[사진:a]]\n\n[[사진:b]]\n\n나\n\n[[사진:c]]'))).toEqual(['text', '묶음:a,b', 'text', 'photo', 'text']);
+  });
+  it('한꺼번에 끼운 사진(올리는 중 포함)은 끼우자마자 한 묶음', () => {
+    const segs = toSegs('첫날.');
+    const { segs: next } = insertAt(segs, { i: 0, pos: 3 }, [
+      { k: 'p1', t: 'pending' },
+      { k: 'p2', t: 'pending' },
+      { k: 'p3', t: 'photo', id: 'c', line: '[[사진:c]]' },
+    ]);
+    expect(shape(next)).toEqual(['text', '묶음:올리는 중,올리는 중,c', 'text']);
+  });
+  it('묶음이 읽는 글과 같다: 저장하면 사진 줄이 붙는다', () => {
+    const segs = toSegs('가\n\n[[사진:a]]\n\n[[사진:b]]');
+    expect(fromSegs(segs)).toBe('가\n\n[[사진:a]]\n\n[[사진:b]]');
   });
 });

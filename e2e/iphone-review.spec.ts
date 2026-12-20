@@ -38,11 +38,19 @@ test('여행기 쓰기: 사진 고르기 칸 · 바로 올리기 · 넘침 없�
 
   await page.locator('.rv-up input').setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(browser, '#69c') });
   await expect(page.locator('.rv-fig:not(.is-pending) img')).toHaveCount(2);
+  // 잇달아 넣은 두 장은 한 줄 슬라이드: 사파리에서도 사진이 칸 폭을 넘지 않고, 넘기면 둘째 장이 칸 안에 들어온다
   const body = (await page.locator('.rv-body').boundingBox())!;
-  for (const f of await page.locator('.rv-fig img').all()) {
-    const r = (await f.boundingBox())!;
-    expect(r.x).toBeGreaterThanOrEqual(body.x - 0.5);
-    expect(r.x + r.width).toBeLessThanOrEqual(body.x + body.width + 0.5);
+  const row = page.locator('.rv-body .rv-slides');
+  await expect(row).toHaveCount(1);
+  for (const [k, f] of (await row.locator('.rv-fig img').all()).entries()) {
+    if (k) await row.getByRole('button', { name: '다음 사진' }).tap();
+    await expect(row.locator('.rv-slides-count')).toHaveText(`${k + 1} / 2`);
+    await expect
+      .poll(async () => {
+        const r = (await f.boundingBox())!;
+        return r.x >= body.x - 0.5 && r.x + r.width <= body.x + body.width + 0.5;
+      })
+      .toBe(true);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

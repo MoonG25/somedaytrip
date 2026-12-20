@@ -182,3 +182,26 @@ export function exitWords(segs: Seg[], k: string): { segs: Seg[]; caret: Caret }
   const v = next.v.replace(/^(?:[ \t]*\n)+/, '');
   return { segs: segs.map((s, j) => (j === i + 1 ? { ...next, v: v ? `\n\n${v}` : '' } : s)), caret: { i: i + 1, pos: 0 } };
 }
+
+/** 쓰는 화면에서 그릴 차례: 사이 글 조각이 비어 있는 사진(올리는 중 포함) 둘 이상은 한 줄 슬라이드로 묶는다.
+ *  읽는 글(groupPhotos)과 같은 규칙: 저장하면 빈 글 조각은 빠지고 사진 줄이 붙어서 읽을 때도 한 줄로 묶인다.
+ *  묶음 사이의 빈 글 조각은 그리지 않는다 */
+export type SegItem = { t: 'one'; s: Seg; i: number } | { t: 'run'; list: { s: Extract<Seg, { t: 'photo' | 'pending' }>; i: number }[] };
+export function segRuns(segs: Seg[]): SegItem[] {
+  const out: SegItem[] = [];
+  const pic = (s?: Seg): s is Extract<Seg, { t: 'photo' | 'pending' }> => s?.t === 'photo' || s?.t === 'pending';
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (!pic(s)) {
+      out.push({ t: 'one', s, i });
+      continue;
+    }
+    const list = [{ s, i }];
+    while (segs[i + 1]?.t === 'text' && !(segs[i + 1] as TextSeg).v.trim() && pic(segs[i + 2])) {
+      list.push({ s: segs[i + 2] as Extract<Seg, { t: 'photo' | 'pending' }>, i: i + 2 });
+      i += 2;
+    }
+    out.push(list.length > 1 ? { t: 'run', list } : { t: 'one', s, i: list[0].i });
+  }
+  return out;
+}
