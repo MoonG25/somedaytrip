@@ -465,3 +465,35 @@ test('기장 a와 승객 b가 한 계획에 각자 여행기: b는 a가 올린 �
   await expect(mrv.locator('.rv-title-in')).toHaveValue('준호의 도쿄');
   await mctx.close();
 });
+
+test('내 여행기 고치기는 저장한 글로 열린다: 빈 쓰기 칸 흔적·오래된 초안은 덮지 않고, 고치던 글만 되살린다', async ({ page, browser }) => {
+  const { url, id } = await createPlan(page, { place: '도쿄' });
+  await finishTrip(page, browser, url);
+  await page.reload();
+  const rv = page.locator('#review');
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
+  await rv.locator('.rv-title-in').fill('도쿄 4박 5일');
+  await rv.locator('.rv-seg').first().fill('저장한 본문.');
+  await rv.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(rv.locator('.rv-card')).toHaveCount(1);
+  const key = `sdt:review-draft:${id}`;
+  const reopen = async () => {
+    await page.reload();
+    await rv.getByRole('button', { name: '내 여행기 고치기' }).click();
+  };
+  // 예전에 빈 쓰기 칸을 열었다 닫은 흔적 (휴대폰에서 겪은 일)
+  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ title: '', body: '' })), key);
+  await reopen();
+  await expect(rv.locator('.rv-title-in')).toHaveValue('도쿄 4박 5일');
+  await expect(rv.locator('.rv-seg').first()).toHaveValue('저장한 본문.');
+  // 다른 저장본 위에서 쓰던 오래된 초안도 덮지 않는다
+  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ title: '옛 초안', body: '옛 글', base: 1 })), key);
+  await reopen();
+  await expect(rv.locator('.rv-title-in')).toHaveValue('도쿄 4박 5일');
+  // 열기만 하고 닫으면 흔적이 남지 않는다
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+  // 저장한 글 위에서 고치다 떠난 것은 되살린다
+  await rv.locator('.rv-seg').first().fill('저장한 본문.\n고치던 줄.');
+  await reopen();
+  await expect(rv.locator('.rv-seg').first()).toHaveValue('저장한 본문.\n고치던 줄.');
+});

@@ -21,13 +21,28 @@ const draftKey = (id: string) => `sdt:review-draft:${id}`;
 const photoLabel = (p: Photo) =>
   p.place ||
   (p.takenAt ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(p.takenAt) : '');
-const readDraft = (id: string): { title: string; body: string } | null => {
+/** 이 기기에서 쓰던 글. base: 어느 저장본(updatedAt) 위에서 고치던 글인지 (새 글이면 0) */
+type Draft = { title: string; body: string; base?: number };
+const readDraft = (id: string): Draft | null => {
   try {
     const v = JSON.parse(localStorage.getItem(draftKey(id)) || 'null');
-    return v && typeof v.body === 'string' ? v : null;
+    return v && typeof v.body === 'string' && typeof v.title === 'string' ? v : null;
   } catch {
     return null;
   }
+};
+const dropDraft = (id: string) => {
+  try {
+    localStorage.removeItem(draftKey(id));
+  } catch {}
+};
+/** 되살릴 만한 쓰던 글인지: 비어 있지 않고, 저장한 글과 다르고, 지금 저장본 위에서 고치던 것이어야 한다.
+ *  (빈 쓰기 칸을 열었다 닫은 흔적이나, 다른 기기에서 그 뒤에 저장한 글보다 오래된 것으로 저장한 글을 덮지 않게) */
+export const draftToRestore = (d: Draft | null, saved?: { title: string; body: string; updatedAt: number }) => {
+  if (!d || (!d.title.trim() && !d.body.trim())) return null;
+  if (saved && d.title === saved.title && d.body === saved.body) return null;
+  if ((d.base ?? 0) !== (saved?.updatedAt ?? 0)) return null;
+  return d;
 };
 const day = (ms: number) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms).replace(/\.\s?/g, '.').replace(/\.$/, '');
 
@@ -256,25 +271,29 @@ function Editor({ plan, owner, photos, items, initial, onClose, onSaved }: { pla
   const then = useRef<{ k: string; pos: number; focus: boolean; reveal?: string } | null>(null);
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
 
-  // 쓰던 글 되살리기 (저장한 글과 다를 때만)
+  // 쓰던 글 되살리기 (저장한 글 위에서 고치던 것만. 비었거나 오래된 것은 버린다)
   useEffect(() => {
-    const d = readDraft(plan.id);
-    if (d && (d.body !== (initial?.body ?? '') || d.title !== (initial?.title ?? ''))) {
+    const d = draftToRestore(readDraft(plan.id), initial);
+    if (d) {
       setTitle(d.title);
       commit(toSegs(d.body));
       toast('쓰던 글을 불러왔어요');
-    }
+    } else dropDraft(plan.id);
     setNeedName(!owner && !myName());
     loaded.current = true;
     const urls = previews.current;
     return () => urls.forEach((u) => URL.revokeObjectURL(u));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // 고친 것만 남긴다 (열기만 하고 닫으면 흔적이 없다)
   useEffect(() => {
     if (!loaded.current) return;
+    const same = title === (initial?.title ?? '') && body === (initial?.body ?? '');
+    if (same || (!title.trim() && !body.trim())) return dropDraft(plan.id);
     try {
-      localStorage.setItem(draftKey(plan.id), JSON.stringify({ title, body }));
+      localStorage.setItem(draftKey(plan.id), JSON.stringify({ title, body, base: initial?.updatedAt ?? 0 } satisfies Draft));
     } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [title, body, plan.id]);
 
   // 글 조각 높이: CSS로 안 되는 브라우저만 직접 잰다 (폭이 바뀌면 다시: 폴드를 펼치고 접을 때)
