@@ -1,8 +1,8 @@
-// 쿠키: 계획별 기장 토큰(sdt_o_<id>)과 이 브라우저의 승객 id(sdt_uid). 둘 다 httpOnly라 페이지 스크립트가 읽을 수 없다.
+// 섬데트는 회원제: 기장은 계획을 만든 계정, 참가자는 링크로 들어온 계정. 계정이 없으면 읽기만 한다.
+// 쿠키: 세션(sdt_s), 계획별 기장 토큰(sdt_o_<id>, 기장 계정에게 서버가 내주는 내부 열쇠). 모두 httpOnly.
 import 'server-only';
 import { cookies } from 'next/headers';
-import { repo } from './index';
-import { uid } from './secret';
+import { RepoError } from './repo';
 
 const YEAR = 60 * 60 * 24 * 365;
 const ownerKey = (id: string) => `sdt_o_${id.replace(/[^a-z0-9-]/gi, '')}`;
@@ -12,9 +12,8 @@ export async function ownerToken(id: string) {
   return (await cookies()).get(ownerKey(id))?.value ?? null;
 }
 
-/** 기장인지: 이 브라우저의 기장 토큰, 또는 로그인한 계정이 이 계획의 기장 */
+/** 기장인지: 로그인한 계정이 이 계획의 기장일 때만 (계획 비밀번호로 기장이 되는 길은 없다) */
 export async function isOwner(id: string) {
-  if (await repo().checkToken(id, await ownerToken(id))) return true;
   return accountOwns(id);
 }
 
@@ -33,19 +32,6 @@ export async function setOwnerToken(id: string, token: string, remember: boolean
 
 export async function clearOwnerToken(id: string) {
   (await cookies()).delete(ownerKey(id));
-}
-
-/** 이 브라우저의 승객 id. 제안 철회 같은 "내가 보낸 것" 확인에 쓴다 */
-export async function visitorId(create = false) {
-  const jar = await cookies();
-  // 우리가 만든 꼴(uid: 영소문자·숫자)만 믿는다. 쿠키를 손으로 'u:…'·'o:…'로 바꿔 계정·기장 글의 주인 행세를 못 하게
-  let v = jar.get('sdt_uid')?.value;
-  if (v && !/^[a-z0-9]{8,40}$/.test(v)) v = undefined;
-  if (!v && create) {
-    v = uid(16);
-    jar.set('sdt_uid', v, { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: YEAR });
-  }
-  return v ?? null;
 }
 
 // "내 계획" 목록 백업. 브라우저 저장소(localStorage)가 지워져도(사파리는 7일 안 오면 지운다)
@@ -112,8 +98,15 @@ export async function currentUser() {
   return u;
 }
 
-/** 이 브라우저(그리고 계정)로 낸 제안을 알아보는 id들. 계정은 'u:<id>' */
+/** 내가 쓴 것(제안·사진·여행기)을 알아보는 id: 계정 'u:<id>'. 로그인하지 않았으면 없다 */
 export async function authorIds() {
-  const [u, v] = await Promise.all([currentUser(), visitorId()]);
-  return [u ? `u:${u.id}` : null, v].filter(Boolean) as string[];
+  const u = await currentUser();
+  return u ? [`u:${u.id}`] : [];
+}
+
+/** 쓰기(제안·체크리스트·사진·여행기)는 회원만. 로그인한 계정을 돌려준다 */
+export async function member() {
+  const u = await currentUser();
+  if (!u) throw new RepoError('로그인하면 쓸 수 있어요', 'forbidden');
+  return u;
 }

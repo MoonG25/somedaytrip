@@ -1,5 +1,5 @@
-// 이메일 계정 (선택 가입) · 탑승권 지갑
-import { test, expect, createPlan, newPerson, boardAsGuest, signup, login, uid } from './fixtures';
+// 이메일 계정 (섬데트는 회원제) · 탑승권 지갑
+import { test, expect, createPlan, newPerson, boardAsGuest, viewAsVisitor, login, uid } from './fixtures';
 
 test('가입 규칙·중복 확인 · 계정으로 발권 · 다른 기기에서 기장 · 탈퇴', async ({ page, browser }) => {
   const r = uid();
@@ -54,16 +54,11 @@ test('가입 규칙·중복 확인 · 계정으로 발권 · 다른 기기에서
   await q.goto('/');
   await expect(q.locator(`.tickets .ticket.is-mine[data-slug="${plan.split('/p/')[1].split('/')[0]}"]`)).toBeVisible();
 
-  // 계획 비밀번호 정하기 (지금 비밀번호 없이)
+  // 기장 메뉴에 계획 비밀번호·기장 인증 풀기는 없다 (기장은 계정)
   await page.goto(plan);
   await page.click('.owner-menu summary');
-  await page.click('text=계획 비밀번호 정하기');
-  await expect(page.locator('.sdt-modal[open] input[autocomplete=current-password]')).toHaveCount(0);
-  const pws = page.locator('.sdt-modal[open] input[type=password]');
-  await pws.nth(0).fill('kyoto2026');
-  await pws.nth(1).fill('kyoto2026');
-  await page.click('.sdt-modal[open] button[type=submit]');
-  await expect(page.locator('.sdt-modal[open]')).toHaveCount(0);
+  await expect(page.locator('.owner-pop')).not.toContainText('비밀번호');
+  await expect(page.locator('.owner-pop')).not.toContainText('기장 인증');
 
   // 로그아웃 → 탈퇴
   await q.goto('/account');
@@ -83,22 +78,57 @@ test('가입 규칙·중복 확인 · 계정으로 발권 · 다른 기기에서
   await cq.close();
 });
 
-test('탑승권 저장: 가입하고 지갑에 · 다른 기기 · 빼기는 어디서나 빠짐', async ({ page, browser }) => {
+test('로그인하지 않으면 발권 대신 로그인·가입, 돌아오면 쓰던 그대로 발권', async ({ page }) => {
+  await page.goto('/new');
+  await page.fill('input[name=q]', '도쿄');
+  await page.locator('.ac-list li[data-i]').first().waitFor();
+  await page.keyboard.press('Enter');
+  await page.click('[data-when="someday"]');
+  await page.click('.composer-actions [data-save]');
+  const issue = page.locator('.issue-modal[open]');
+  await expect(issue.locator('[data-issue]')).toHaveCount(0);
+  await expect(issue.locator('input[name=pw]')).toHaveCount(0);
+  await expect(issue.getByRole('link', { name: '가입', exact: true })).toHaveAttribute('href', '/signup?next=%2Fnew');
+  // 가입하고 돌아오면 쓰던 도쿄 계획이 그대로 남아 있고, 바로 발권된다
+  await issue.getByRole('link', { name: '가입', exact: true }).click();
   const r = uid();
+  await page.fill('input[type=email]', `n_${r}@example.com`);
+  await page.fill('input[autocomplete=nickname]', `발권${r}`);
+  await page.fill('input[autocomplete=new-password]', 'pass12345');
+  await page.check('.auth-agree input');
+  await expect(page.locator('#h-nick')).toContainText('쓸 수 있는');
+  await page.click('.auth-submit');
+  await page.waitForURL(/\/new$/);
+  await expect(page.locator('input[name=place]')).toHaveValue('도쿄');
+  await page.click('.composer-actions [data-save]');
+  await expect(page.locator('.issue-modal input[name=ownerName]')).toHaveValue(`발권${r}`);
+  await page.click('[data-issue]');
+  await page.waitForURL(/\/p\/\w+\//);
+  await expect(page.locator('.role-bar.is-owner')).toBeVisible();
+});
+
+test('탑승권 지갑: 링크로 들어와 탑승하면 지갑에 · 다른 기기 · 빼기는 어디서나 빠짐', async ({ page, browser }) => {
   const { url, id } = await createPlan(page);
-  await expect(page.locator('.save-btn')).toContainText('탑승권 저장');
+  await expect(page.locator('.save-btn')).toContainText('지갑에 있음');
+  // 비회원은 지갑 대신 로그인하고 참가
+  const { page: v, ctx: cv } = await newPerson(browser);
+  await viewAsVisitor(v, url);
+  await expect(v.locator('.save-btn')).toHaveCount(0);
+  await expect(v.getByRole('link', { name: '로그인하고 참가' })).toHaveAttribute('href', `/login?next=${encodeURIComponent(new URL(url).pathname)}`);
+  await cv.close();
+
   const { page: g, ctx } = await newPerson(browser);
-  await boardAsGuest(g, url, `손님${r.slice(0, 3)}`);
-  await g.click('.save-nudge >> text=가입하고 저장');
-  await expect(g.locator('.sdt-modal[open] input[autocomplete=nickname]')).toHaveValue(/^손님/);
-  await g.fill('.sdt-modal[open] input[type=email]', `w_${r}@example.com`);
-  await g.fill('.sdt-modal[open] input[autocomplete=new-password]', 'pass12345');
-  await g.check('.sdt-modal[open] .auth-agree input');
-  await expect(g.locator('.sdt-modal[open] #h-email')).toContainText('쓸 수 있는');
-  await g.click('.sdt-modal[open] .auth-submit');
-  await expect(g.locator('.sdt-modal[open]')).toHaveCount(0);
+  const r = uid();
+  await g.goto('/signup');
+  await g.fill('input[type=email]', `w_${r}@example.com`);
+  await g.fill('input[autocomplete=nickname]', `손님${r}`);
+  await g.fill('input[autocomplete=new-password]', 'pass12345');
+  await g.check('.auth-agree input');
+  await expect(g.locator('#h-email')).toContainText('쓸 수 있는');
+  await g.click('.auth-submit');
+  await g.waitForURL(/\/account/);
+  await boardAsGuest(g, url);
   await expect(g.locator('.save-btn')).toContainText('지갑에 있음');
-  expect(g.url()).toContain(url);
 
   const { page: q, ctx: cq } = await newPerson(browser);
   await login(q, `w_${r}@example.com`);

@@ -17,7 +17,6 @@ test('출발일이 되면 사진첩이 열리고, 찍은 시각·장소대로 �
   await boardAsGuest(g, url, '민지');
   await g.click('text=정보 고치자고 하기');
   await g.locator('.sdt-modal[open] input[type=date]').fill(today());
-  await g.locator('.sdt-modal[open] input[placeholder="예: 민지"]').fill('민지');
   await g.locator('.sdt-modal[open] button[type=submit]').click();
   await page.reload();
   await page.locator('.meta-pend li button:has-text("반영")').click();
@@ -42,7 +41,7 @@ test('출발일이 되면 사진첩이 열리고, 찍은 시각·장소대로 �
   const lb = g.locator('.lightbox');
   await expect(lb).toContainText('센소지');
   await expect(lb).toContainText('오전 10:30');
-  await expect(lb).toContainText('민지님이 올림');
+  await expect(lb).toContainText(/민지\w*님이 올림/); // 이름은 올린 계정의 닉네임
   await expect(lb.locator('a[href*="google.com/maps"]')).toHaveAttribute('href', /35\.71/);
   await lb.locator('.lb-cap').fill('첫 사진');
   await lb.locator('.lb-cap').press('Enter');

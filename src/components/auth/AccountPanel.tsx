@@ -177,7 +177,7 @@ function DeleteModal({ owned, onClose }: { owned: number; onClose: () => void })
           <li>🗺 계획과 제안은 지워지지 않아요. 같이 짜던 친구들은 계속 볼 수 있어요.</li>
           {owned ? (
             <li>
-              🧑‍✈️ 기장인 계획 <b>{owned}개</b>는 <b>계획 비밀번호</b>로만 관리할 수 있어요. 계정으로만 만든 계획이라면, 탈퇴 전에 각 계획의 ⋯ 메뉴에서 &ldquo;계획 비밀번호 정하기&rdquo;를 해 두세요.
+              🧑‍✈️ 기장인 계획 <b>{owned}개</b>는 기장이 없어져서 더는 반영·수정할 수 없어요. 링크로 보는 것은 계속 돼요.
             </li>
           ) : null}
         </ul>

@@ -1,16 +1,15 @@
 'use client';
 // 제안 검토: 기장은 수락·거절(겹치면 겹치지 않는 것만 수락), 제안한 사람은 철회
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { decide, login, withdraw } from '@/app/actions';
+import { usePathname, useRouter } from 'next/navigation';
+import { decide, withdraw } from '@/app/actions';
 import { broadcast, toast } from './util';
 
-export default function DecidePanel({ planId, no, owner, mine, open, total, conflicts, ownerName, status }: { planId: string; no: number; owner: boolean; mine: boolean; open: boolean; total: number; conflicts: number; ownerName: string; status: string }) {
+export default function DecidePanel({ planId, no, owner, mine, authed, open, total, conflicts, ownerName, status }: { planId: string; no: number; owner: boolean; mine: boolean; authed: boolean; open: boolean; total: number; conflicts: number; ownerName: string; status: string }) {
   const router = useRouter();
+  const path = usePathname();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [pw, setPw] = useState('');
-  const [showLogin, setShowLogin] = useState(false);
 
   const act = async (fn: () => Promise<{ ok: boolean; error?: string }>, msg: string, icon: string) => {
     setBusy(true);
@@ -71,27 +70,11 @@ export default function DecidePanel({ planId, no, owner, mine, open, total, conf
           ↩ 제안 철회
         </button>
       ) : null}
-      {showLogin ? (
-        <form
-          className="item-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const r = await login(planId, pw, true);
-            if (!r.ok) return toast(r.error, '!');
-            toast('기장으로 인증됐어요', '🧑‍✈️');
-            router.refresh();
-          }}
-        >
-          <input className="inp" type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="기장 비밀번호" autoFocus autoComplete="current-password" />
-          <button type="submit" className="btn btn--sm btn--solid">
-            인증하고 검토
-          </button>
-        </form>
-      ) : (
-        <button type="button" className="link-u faint" onClick={() => setShowLogin(true)}>
-          기장이신가요? 인증하고 검토 →
-        </button>
-      )}
+      {!authed ? (
+        <a className="link-u faint" href={`/login?next=${encodeURIComponent(path)}`}>
+          기장이신가요? 로그인하고 검토 →
+        </a>
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
-// 계획 화면의 협업 부분: 역할 표시줄(기장/승객) + 공유·인증·기장 메뉴 + 일정.
+// 계획 화면의 협업 부분: 역할 표시줄(기장/참가자/둘러보기) + 공유·기장 메뉴 + 일정.
+// 섬데트는 회원제: 기장은 계획을 만든 계정, 참가자는 링크로 들어온 회원, 비회원은 둘러보기만.
 // 기장은 "승객 화면 미리보기"로 친구가 보는 화면을 볼 수 있다 (이 탭에서만).
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -7,8 +8,7 @@ import QRCode from 'qrcode';
 import type { Item, Plan, Proposal } from '@/lib/types';
 import { pendingGroups } from '@/lib/proposals';
 import { pendingMeta } from '@/lib/meta';
-import { changePassword, claimPlan, deletePlan, login, logout, rejectAll, rekeyPlan, saveTicket, unsaveTicket, updatePlan } from '@/app/actions';
-import { SaveTicketModal } from '../auth/SaveTicket';
+import { deletePlan, rejectAll, rekeyPlan, saveTicket, unsaveTicket, updatePlan } from '@/app/actions';
 import { forgetPlan, rememberPlan } from '@/lib/mine';
 import Itinerary from './Itinerary';
 import PlanLinks from './PlanLinks';
@@ -16,6 +16,7 @@ import MetaPanel, { InfoProposeModal } from './MetaPanel';
 import BoardingGate from './BoardingGate';
 import PrepBoard, { infoOf } from './PrepBoard';
 import Modal from './Modal';
+import { useMember } from './Viewer';
 import { broadcast, toast } from './util';
 
 const previewKey = (id: string) => `sdt:preview:${id}`;
@@ -50,13 +51,12 @@ export default function PlanShell({
   const router = useRouter();
   const [preview, setPreview] = useState(false);
   const [welcome, setWelcome] = useState(false);
-  const [modal, setModal] = useState<'share' | 'login' | 'password' | 'publish' | 'save' | 'info' | null>(null);
-  // 지갑(계정)에 저장됐는지. 로그인 안 했으면 이 브라우저에만 있다
+  const [modal, setModal] = useState<'share' | 'publish' | 'info' | null>(null);
+  // 지갑(계정)에 저장됐는지
   const [saved, setSaved] = useState(!!account?.saved);
-  // 탑승 직후 저장 권유 (로그인 안 한 승객, 계획마다 한 번)
-  const [nudge, setNudge] = useState(false);
-  const nudgeKey = `sdt:savenudge:${plan.id}`;
+  const member = useMember();
   const owner = isOwner && !preview;
+  const here = `/p/${plan.id}/${plan.slug}`;
   // 탑승 수속은 처음 열 때의 역할로 정한다 (게이트 안에서 기장 인증해도 뜯을 때까지 남아 있게)
   const [gate] = useState(!isOwner);
 
@@ -86,17 +86,8 @@ export default function PlanShell({
     saveTicket(plan.id).then((r) => r.ok && setSaved(true));
   }, [authed, savedProp, isOwner, plan.id, plan.visibility]);
 
-  const onBoard = (role: 'guest' | 'captain') => {
-    if (account || role !== 'guest') return;
-    try {
-      if (localStorage.getItem(nudgeKey)) return;
-      localStorage.setItem(nudgeKey, '1');
-    } catch {}
-    setNudge(true);
-  };
-
   const toggleSave = async () => {
-    if (!account) return setModal('save');
+    if (!account) return;
     if (!saved) {
       const r = await saveTicket(plan.id);
       if (!r.ok) return toast(r.error, '!');
@@ -158,9 +149,13 @@ export default function PlanShell({
               <>
                 <span className="role-chip mono">PREVIEW</span> 승객 화면을 미리 보는 중이에요.
               </>
-            ) : (
+            ) : member ? (
               <>
                 <span className="role-chip mono">PASSENGER</span> 일정·예산·정보를 고치면 <b>제안</b>으로 모였다가, 기장(<b>{plan.ownerName}</b>)이 수락하면 반영돼요.
+              </>
+            ) : (
+              <>
+                <span className="role-chip mono">VIEWER</span> 둘러보는 중이에요. 로그인하면 참가해서 <b>제안</b>하고 사진·여행기를 남길 수 있어요.
               </>
             )}
           </div>
@@ -170,13 +165,19 @@ export default function PlanShell({
                 📮 검토할 제안 {open}개
               </a>
             ) : null}
-            <button type="button" className={`btn btn--sm save-btn${saved ? ' is-saved' : ''}`} onClick={toggleSave} aria-pressed={saved}>
-              {saved ? '✓ 지갑에 있음' : '🎫 탑승권 저장'}
-            </button>
+            {account ? (
+              <button type="button" className={`btn btn--sm save-btn${saved ? ' is-saved' : ''}`} onClick={toggleSave} aria-pressed={saved}>
+                {saved ? '✓ 지갑에 있음' : '🎫 탑승권 저장'}
+              </button>
+            ) : (
+              <a className="btn btn--sm btn--solid" href={`/login?next=${encodeURIComponent(here)}`}>
+                로그인하고 참가
+              </a>
+            )}
             <button type="button" className="btn btn--sm" onClick={() => setModal('share')}>
               🔗 공유
             </button>
-            {!owner ? (
+            {!owner && member ? (
               <button type="button" className="btn btn--sm" onClick={() => setModal('info')}>
                 ✎ 정보 고치자고 하기
               </button>
@@ -189,11 +190,6 @@ export default function PlanShell({
             {isOwner && preview ? (
               <button type="button" className="btn btn--sm btn--ghost" onClick={() => setPrev(false)}>
                 기장 화면으로
-              </button>
-            ) : null}
-            {!isOwner ? (
-              <button type="button" className="link-u faint" onClick={() => setModal('login')}>
-                기장이신가요?
               </button>
             ) : null}
             {owner ? (
@@ -248,37 +244,6 @@ export default function PlanShell({
                       🔄 링크 새로 만들기
                     </button>
                   ) : null}
-                  {account && !account.owns ? (
-                    <button
-                      type="button"
-                      onClick={async (e) => {
-                        closeMenu(e);
-                        const r = await claimPlan(plan.id);
-                        if (!r.ok) return toast(r.error, '!');
-                        router.refresh();
-                        toast('내 계정에 연결했어요. 다른 기기에서도 로그인만 하면 기장이에요', '🔗');
-                      }}
-                    >
-                      🔗 내 계정에 연결
-                    </button>
-                  ) : null}
-                  <button type="button" onClick={(e) => (closeMenu(e), setModal('password'))}>
-                    🔑 {account?.owns ? '계획 비밀번호 정하기' : '비밀번호 바꾸기'}
-                  </button>
-                  {account?.owns ? null : (
-                  <button
-                    type="button"
-                    onClick={async (e) => {
-                      closeMenu(e);
-                      if (!confirm('이 브라우저에서 기장 인증을 풀까요? 비밀번호를 넣으면 언제든 다시 기장이 될 수 있어요.')) return;
-                      await logout(plan.id);
-                      router.refresh();
-                      toast('기장 인증을 풀었어요', '🚪');
-                    }}
-                  >
-                    🚪 기장 인증 풀기
-                  </button>
-                  )}
                   <hr />
                   <button
                     type="button"
@@ -303,65 +268,20 @@ export default function PlanShell({
         </div>
       </div>
 
-      {gate ? (
-        <BoardingGate
-          plan={plan}
-          items={items}
-          nick={account?.nick}
-          onBoard={onBoard}
-          onCaptain={() => {
-            setPrev(false);
-            router.refresh();
-            toast('기장으로 인증됐어요', '🧑‍✈️');
-          }}
-        />
-      ) : null}
-      {nudge && !account ? (
-        <div className="container">
-          <div className="save-nudge" role="region" aria-label="탑승권 저장">
-            <span className="sn-ico" aria-hidden="true">
-              🎫
-            </span>
-            <div className="sn-text">
-              <b>탑승권을 저장할까요?</b>
-              <small>지금은 이 브라우저에만 있어요. 기기를 바꾸거나 기록을 지우면 링크 없이는 다시 찾을 수 없어요.</small>
-            </div>
-            <button type="button" className="btn btn--sm btn--solid" onClick={() => (setNudge(false), setModal('save'))}>
-              가입하고 저장
-            </button>
-            <button type="button" className="link-u faint" onClick={() => setNudge(false)}>
-              괜찮아요
-            </button>
-          </div>
-        </div>
-      ) : null}
+      {gate ? <BoardingGate plan={plan} items={items} nick={account?.nick} next={here} /> : null}
       {owner && !during ? <PrepBoard plan={plan} items={items} proposals={proposals} onShare={() => setModal('share')} /> : null}
       <MetaPanel plan={plan} owner={owner} pending={pending} mine={mine} />
       <PlanLinks plan={plan} owner={owner} />
       {children}
       <Itinerary plan={plan} items={items} owner={owner} pending={pending} mine={mine} />
 
-      <ShareModal open={modal === 'share'} plan={plan} welcome={welcome} canSave={!account} onSave={() => (setWelcome(false), setModal('save'))} onClose={() => (setModal(null), setWelcome(false))} />
+      <ShareModal open={modal === 'share'} plan={plan} welcome={welcome} onClose={() => (setModal(null), setWelcome(false))} />
       <InfoProposeModal plan={plan} open={modal === 'info'} onClose={() => setModal(null)} />
-      <SaveTicketModal open={modal === 'save'} planId={plan.id} title={plan.title} presetNick={isOwner ? plan.ownerName : undefined} onClose={() => setModal(null)} />
-      <LoginModal
-        open={modal === 'login'}
-        plan={plan}
-        onClose={() => setModal(null)}
-        onDone={() => {
-          setModal(null);
-          setPrev(false);
-          rememberPlan(plan.id);
-          router.refresh();
-          toast('기장으로 인증됐어요', '🧑‍✈️');
-        }}
-      />
-      <PasswordModal open={modal === 'password'} plan={plan} byAccount={!!account?.owns} onClose={() => setModal(null)} />
       <Modal open={modal === 'publish'} title="전체 공개로 바꿀까요?" onClose={() => setModal(null)}>
         <div className="item-form">
           <ul className="pub-rules">
             <li>🌍 링크가 없는 사람도 <b>누구나</b> 볼 수 있고, 검색 결과(Google·네이버)에 나올 수 있어요.</li>
-            <li>📮 누구나 제안할 수 있지만, 반영은 여전히 <b>기장만</b> 할 수 있어요.</li>
+            <li>📮 가입한 누구나 제안할 수 있지만, 반영은 여전히 <b>기장만</b> 할 수 있어요.</li>
             <li>⏳ 나중에 공개를 꺼도 검색 결과에서 사라지기까지 며칠 걸릴 수 있어요.</li>
             <li>🏠 동네 여행이라면 집 주소처럼 알리고 싶지 않은 정보가 없는지 확인하세요.</li>
           </ul>
@@ -386,7 +306,7 @@ export default function PlanShell({
   );
 }
 
-export function ShareModal({ open, plan, onClose, welcome, canSave, onSave }: { open: boolean; plan: Plan; onClose: () => void; welcome?: boolean; canSave?: boolean; onSave?: () => void }) {
+export function ShareModal({ open, plan, onClose, welcome }: { open: boolean; plan: Plan; onClose: () => void; welcome?: boolean }) {
   const [url, setUrl] = useState('');
   const [qr, setQr] = useState('');
   useEffect(() => {
@@ -422,137 +342,13 @@ export function ShareModal({ open, plan, onClose, welcome, canSave, onSave }: { 
               📤 다른 앱으로 보내기
             </button>
           ) : null}
-          {welcome ? (
-            <div className="keep-link">
-              <b>📌 이 링크를 나에게 꼭 보내 두세요</b>
-              <p>가입이 없어서, 다른 기기나 브라우저 기록을 지운 뒤에는 <b>링크가 있어야</b> 계획을 다시 찾을 수 있어요. 기장 인증은 비밀번호로 해요.</p>
-              <div className="keep-actions">
-                {typeof navigator !== 'undefined' && 'share' in navigator ? (
-                  <button type="button" className="btn btn--sm btn--solid" onClick={() => navigator.share({ title: plan.title, text: `내 여행 계획 링크 (섬데트): ${plan.title}`, url }).catch(() => {})}>
-                    📤 카톡·메모로 보내기
-                  </button>
-                ) : null}
-                <a
-                  className="btn btn--sm btn--ghost"
-                  href={`mailto:?subject=${encodeURIComponent(`[섬데트] ${plan.title}`)}&body=${encodeURIComponent(`내 여행 계획 링크\n${url}\n\n기장 비밀번호는 따로 기억해 두세요. (섬데트는 비밀번호를 되찾아 주지 못해요)`)}`}
-                >
-                  ✉️ 메일로 보내기
-                </a>
-                {canSave && onSave ? (
-                  <button type="button" className="btn btn--sm" onClick={onSave}>
-                    🎫 가입하고 지갑에 보관
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
           <ul className="pub-rules">
-            <li>🔗 링크를 받은 사람은 누구나 일정을 <b>제안</b>할 수 있어요.</li>
-            <li>🧑‍✈️ 반영은 비밀번호를 아는 <b>기장</b>만 할 수 있어요.</li>
+            <li>🔗 링크를 받은 친구는 섬데트에 가입하고 참가해 일정을 <b>제안</b>할 수 있어요. 가입하지 않으면 보기만 해요.</li>
+            <li>🧑‍✈️ 반영은 <b>기장</b>({plan.ownerName})만 할 수 있어요.</li>
             <li>{plan.visibility === 'public' ? '🌍 지금 전체 공개라서 검색으로도 찾을 수 있어요.' : '🙈 지금 링크 공개라서 검색에는 나오지 않아요.'}</li>
           </ul>
         </div>
       </div>
-    </Modal>
-  );
-}
-
-function LoginModal({ open, plan, onClose, onDone }: { open: boolean; plan: Plan; onClose: () => void; onDone: () => void }) {
-  const [pw, setPw] = useState('');
-  const [remember, setRemember] = useState(true);
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  return (
-    <Modal open={open} title="기장 인증" onClose={onClose}>
-      <form
-        className="item-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          const r = await login(plan.id, pw, remember);
-          setBusy(false);
-          if (!r.ok) {
-            setErr(r.error);
-            return;
-          }
-          setPw('');
-          setErr('');
-          if (r.data?.linked) toast('내 계정에 연결했어요. 다음부터는 로그인만 하면 기장이에요', '🔗');
-          onDone();
-        }}
-      >
-        <p className="muted">&lsquo;{plan.title}&rsquo;을 만들 때 정한 비밀번호를 넣어 주세요. 쿠키를 지웠거나 다른 기기여도 괜찮아요.</p>
-        <input className="inp" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" placeholder="비밀번호" autoFocus />
-        <label className="switch">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          <span className="switch-ui" aria-hidden="true" />이 브라우저에서 기억하기 <span className="faint">(공용 PC라면 끄세요)</span>
-        </label>
-        {err ? (
-          <p className="form-error" role="alert">
-            {err}
-          </p>
-        ) : null}
-        <p className="hint">비밀번호를 잊었다면 되찾을 수 없어요. 그래도 승객으로 제안은 계속할 수 있어요.</p>
-        <div className="modal-actions">
-          <button type="submit" className="btn btn--solid" disabled={busy}>
-            인증하기
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function PasswordModal({ open, plan, byAccount, onClose }: { open: boolean; plan: Plan; byAccount: boolean; onClose: () => void }) {
-  const [cur, setCur] = useState('');
-  const [next, setNext] = useState('');
-  const [next2, setNext2] = useState('');
-  const [err, setErr] = useState('');
-  return (
-    <Modal open={open} title={byAccount ? '계획 비밀번호 정하기' : '기장 비밀번호 바꾸기'} onClose={onClose}>
-      <form
-        className="item-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (next.length < 4) return setErr('새 비밀번호는 4자 이상이어야 해요');
-          if (next !== next2) return setErr('새 비밀번호 두 개가 서로 달라요');
-          const r = await changePassword(plan.id, cur, next);
-          if (!r.ok) return setErr(r.error);
-          setCur('');
-          setNext('');
-          setNext2('');
-          setErr('');
-          onClose();
-          toast('비밀번호를 바꿨어요. 다른 기기의 기장 인증은 풀렸어요', '🔑');
-        }}
-      >
-        {byAccount ? (
-          <p className="muted">계정으로 관리하는 계획이라 지금 비밀번호 없이 정할 수 있어요. 정해 두면 로그인하지 않은 기기나 다른 기장도 이 비밀번호로 들어올 수 있어요.</p>
-        ) : (
-          <label className="lbl">
-            지금 비밀번호
-            <input className="inp" type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
-          </label>
-        )}
-        <label className="lbl">
-          새 비밀번호
-          <input className="inp" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
-        </label>
-        <label className="lbl">
-          한 번 더
-          <input className="inp" type="password" value={next2} onChange={(e) => setNext2(e.target.value)} autoComplete="new-password" />
-        </label>
-        {err ? (
-          <p className="form-error" role="alert">
-            {err}
-          </p>
-        ) : null}
-        <div className="modal-actions">
-          <button type="submit" className="btn btn--solid">
-            바꾸기
-          </button>
-        </div>
-      </form>
     </Modal>
   );
 }

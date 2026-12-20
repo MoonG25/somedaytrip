@@ -140,7 +140,7 @@ test('모바일: 첫날만 펴고 나머지 접기 · 날짜 칩으로 이동 ·
   await day(3).locator('.itin-fold').click();
   await expect(day(3).locator('.itin-body')).toBeVisible();
   const opened = await m.evaluate(() => document.documentElement.scrollHeight);
-  expect(opened - folded).toBeGreaterThan(300);
+  expect(opened - folded).toBeGreaterThan(250); // 둘러보는 비회원이라 날마다 '일정 추가' 단추는 없다
   expect(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 
   // 접은 상태는 이 탭에서 기억한다

@@ -175,10 +175,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <h3>How it works</h3>
               <ul>
                 <li>
-                  <span className="faint">링크를 받은 사람은 누구나 일정을 제안</span>
+                  <span className="faint">링크를 받은 사람은 누구나 보고, 가입하면 참가해 제안</span>
                 </li>
                 <li>
-                  <span className="faint">반영은 기장만 (계획 비밀번호 또는 계정)</span>
+                  <span className="faint">반영은 계획을 만든 기장만</span>
                 </li>
               </ul>
             </div>

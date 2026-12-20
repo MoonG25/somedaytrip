@@ -15,6 +15,7 @@ import PhotoAlbum from '@/components/collab/PhotoAlbum';
 import PackingSim from '@/components/collab/PackingSim';
 import TripReviews from '@/components/collab/TripReviews';
 import TodayNext from '@/components/collab/TodayNext';
+import { MemberProvider } from '@/components/collab/Viewer';
 import { photoDb, toPhoto } from '@/server/photos';
 import { reviewAuthors, reviewDb, toReview } from '@/server/reviews';
 import { ago } from '@/components/collab/util';
@@ -66,6 +67,8 @@ export default async function PlanPage({ params }: Props) {
   const owner = await isOwner(id);
   const me = await authorIds();
   const user = await currentUser();
+  // 회원(로그인)만 쓰고, 사진첩·여행기를 본다. 링크만 가진 비회원은 나머지를 읽기만
+  const member = !!user;
   const byAccount = owner && (await accountOwns(id));
   const saved = user ? (await users().links(user.id)).some((l) => l.planId === id) : false;
   // 일정 위에 보여 줄 열린 제안. 승객 쿠키 값(authorId)은 철회 권한이라 그대로 내보내지 않고, 같은 사람인지만 알 수 있게 바꾼다
@@ -76,20 +79,22 @@ export default async function PlanPage({ params }: Props) {
   const open = b.proposals.filter((x) => x.status === 'open');
   const done = b.proposals.filter((x) => x.status !== 'open');
   // 사진첩: 출발일(서울 기준)이 되면 열린다. 다녀온 여행이나 이미 사진이 있으면 늘
-  const shots = (await photoDb().list(id)).map((r) => toPhoto(r, me));
+  const shots = member ? (await photoDb().list(id)).map((r) => toPhoto(r, me)) : [];
   const phase = tripPhase(b.plan).phase;
-  const albumOpen = shots.length > 0 || phase === 'during' || phase === 'done';
+  const albumOpen = member && (shots.length > 0 || phase === 'during' || phase === 'done');
   // 여행기: 사진첩이 열리면(여행 중·다녀옴) 같이 열린다. 이미 쓴 글이 있으면 늘
   // 여행기 저장소를 못 읽으면(예: 운영 DB에 reviews 테이블이 아직 없을 때) 여행기 칸만 빼고 계획 화면은 그린다
   let reviewsReady = true;
-  const reviews = await reviewDb()
-    .list(id)
-    .then((rows) => rows.map((r) => toReview(r, reviewAuthors(me, id, owner))))
-    .catch((e) => {
-      console.error('[reviews]', e);
-      reviewsReady = false;
-      return [];
-    });
+  const reviews = !member
+    ? []
+    : await reviewDb()
+        .list(id)
+        .then((rows) => rows.map((r) => toReview(r, reviewAuthors(me, id, owner))))
+        .catch((e) => {
+          console.error('[reviews]', e);
+          reviewsReady = false;
+          return [];
+        });
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -110,6 +115,7 @@ export default async function PlanPage({ params }: Props) {
   };
 
   return (
+    <MemberProvider nick={user?.nick ?? null}>
     <article className={`plan tone-${p.status}`}>
       {p.visibility === 'public' ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} /> : null}
       {/* 여행 중에는 탑승권보다 먼저 오늘 · 다음 일정 */}
@@ -119,9 +125,9 @@ export default async function PlanPage({ params }: Props) {
         <LegacyBlock html={renderPlanStory(p, { nowMonth })} plan={p} owner={owner} />
       </PlanShell>
       {albumOpen ? <PhotoAlbum plan={b.plan} owner={owner} initial={shots} /> : null}
-      {reviewsReady && (albumOpen || reviews.length) ? <TripReviews plan={b.plan} owner={owner} initial={reviews} photos={shots} items={b.items} /> : null}
+      {member && reviewsReady && (albumOpen || reviews.length) ? <TripReviews plan={b.plan} owner={owner} initial={reviews} photos={shots} items={b.items} /> : null}
       <section className="container plan-prep">
-        <LegacyBlock html={renderPrep(p, { owner })} plan={p} owner={owner} />
+        <LegacyBlock html={renderPrep(p, { owner, editable: member })} plan={p} owner={owner} />
         <BudgetBoard plan={b.plan} owner={owner} pending={pendingMeta(pending).filter((x) => isBudgetOp(x.op) || (x.op.type === 'info' && x.op.field === 'travelers'))} mine={mine} />
       </section>
       {/* 일본행 비행기 여행: 기내·위탁 짐 싸기 연습 (규정은 김포↔하네다 ANA 기준으로 확인했다) */}
@@ -190,7 +196,7 @@ export default async function PlanPage({ params }: Props) {
             같이 가는 사람에게 <em>링크</em>를
           </h2>
           <p className="muted">
-            링크를 받은 친구는 가 볼 곳을 더하거나 시간을 바꾸자고 <b>제안</b>할 수 있어요. 반영은 비밀번호를 아는 기장이 골라서 해요. 상태: {STATUS[shownStatus(p)].ko}.
+            링크를 받은 친구는 섬데트에 가입하고 참가해서 가 볼 곳을 더하거나 시간을 바꾸자고 <b>제안</b>할 수 있어요. 반영은 기장이 골라서 해요. 상태: {STATUS[shownStatus(p)].ko}.
           </p>
         </div>
         <a className="btn btn--solid" href="#itinerary">
@@ -198,5 +204,6 @@ export default async function PlanPage({ params }: Props) {
         </a>
       </section>
     </article>
+    </MemberProvider>
   );
 }

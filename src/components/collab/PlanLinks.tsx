@@ -7,7 +7,8 @@ import type { Plan } from '@/lib/types';
 import { defaultLabel, LINK_META, linkKind, normalizeUrl } from '@/lib/links';
 import { updatePlan } from '@/app/actions';
 import Modal from './Modal';
-import { myName, sendMeta } from './MetaPanel';
+import { sendMeta } from './MetaPanel';
+import { useMember } from './Viewer';
 import { broadcast, toast } from './util';
 
 const infoOf = (plan: Plan) => {
@@ -22,7 +23,7 @@ export default function PlanLinks({ plan, owner }: { plan: Plan; owner: boolean 
   const [url, setUrl] = useState('');
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState('');
+  const member = useMember();
 
   const save = async (next: Plan['links'], msg: string) => {
     setBusy(true);
@@ -35,6 +36,8 @@ export default function PlanLinks({ plan, owner }: { plan: Plan; owner: boolean 
   };
 
   const norm = normalizeUrl(url);
+  // 둘러보는 비회원에게는 붙은 링크만 (없으면 칸째 숨긴다)
+  if (!links.length && !owner && !member) return null;
 
   return (
     <div className="container">
@@ -62,9 +65,11 @@ export default function PlanLinks({ plan, owner }: { plan: Plan; owner: boolean 
             </span>
           );
         })}
-        <button type="button" className="pl-add" onClick={() => (setName(myName()), setOpen(true))}>
-          {links.length ? (owner ? '+ 링크 추가' : '+ 링크 제안') : '+ 구글맵에 정리해 둔 리스트가 있나요? 링크를 붙여 두세요'}
-        </button>
+        {owner || member ? (
+          <button type="button" className="pl-add" onClick={() => setOpen(true)}>
+            {links.length ? (owner ? '+ 링크 추가' : '+ 링크 제안') : '+ 구글맵에 정리해 둔 리스트가 있나요? 링크를 붙여 두세요'}
+          </button>
+        ) : null}
       </div>
       <Modal open={open} title="지도 링크 붙이기" onClose={() => setOpen(false)}>
         <form
@@ -77,7 +82,7 @@ export default function PlanLinks({ plan, owner }: { plan: Plan; owner: boolean 
             if (owner) await save([...links, link].slice(0, 10), '링크를 붙였어요');
             else {
               setBusy(true);
-              const no = await sendMeta(plan, name, [{ type: 'link-add', link }]);
+              const no = await sendMeta(plan, [{ type: 'link-add', link }]);
               setBusy(false);
               if (no == null) return;
               toast(`제안 #${no}을 보냈어요. 기장이 반영하면 붙어요`, '📮');
@@ -97,12 +102,6 @@ export default function PlanLinks({ plan, owner }: { plan: Plan; owner: boolean 
             이름 <span className="faint">(선택)</span>
             <input className="inp" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={norm ? defaultLabel(norm) : '예: 교토 맛집 리스트'} maxLength={40} />
           </label>
-          {!owner ? (
-            <label className="lbl">
-              내 이름
-              <input className="inp" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="예: 민지" />
-            </label>
-          ) : null}
           {norm ? (
             <p className="hint">
               {LINK_META[linkKind(norm)].icon} {LINK_META[linkKind(norm)].label === '링크' ? '일반 링크' : `${LINK_META[linkKind(norm)].label} 링크`}로 붙여요

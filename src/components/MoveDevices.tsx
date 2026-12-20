@@ -100,7 +100,7 @@ export default function MoveDevices() {
               </button>
             </div>
             <ul className="pub-rules">
-              <li>🧑‍✈️ 기장 인증은 옮겨지지 않아요. 새 기기에서 계획을 열고 <b>비밀번호</b>로 인증하세요.</li>
+              <li>🧑‍✈️ 기장은 계정이에요. 새 기기에서 <b>로그인</b>하면 그대로 기장이에요.</li>
               <li>🔒 이 링크로 계획을 <b>볼</b> 수는 있으니, 나만 쓰세요.</li>
             </ul>
           </div>

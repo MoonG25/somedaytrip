@@ -1,7 +1,7 @@
 // 갤럭시 Z 폴드8 (접음·펼침): 탑승 수속에서 스텁을 손가락으로 잡아 뜯는다 (2026-12-18)
 // 진짜 탑승권처럼 절취선 구멍을 따라 한쪽 끝부터 조금씩 찢기고, 놓아도 찢긴 데는 남고, 끝까지 당기면 떨어진다
 import type { Page } from '@playwright/test';
-import { test, expect, createPlan, newPerson } from './fixtures';
+import { test, expect, createPlan, newPerson, join } from './fixtures';
 
 /** 손가락으로 끌기 (CDP 터치: 포인터 종류가 touch라 touch-action·스크롤까지 실제와 같다) */
 async function finger(page: Page, pts: [number, number][]) {
@@ -27,8 +27,8 @@ test('수속: 스텁을 손가락으로 당기면 절취선을 따라 조금씩 
   });
   const errors: string[] = [];
   g.on('pageerror', (e) => errors.push(e.message));
+  await join(g, '지민');
   await g.goto(url);
-  await g.fill('[aria-label="승객 이름"]', '지민');
   await g.click('text=탑승권 받기');
   await g.locator('.boarding-gate.is-ready').waitFor();
   const stub = g.locator('.boarding-gate .ticket-link .tk-stub');

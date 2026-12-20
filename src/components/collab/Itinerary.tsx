@@ -17,6 +17,7 @@ import { googleDirections, googleMapsAt } from '@/lib/links';
 import ItemModal from './ItemModal';
 import Modal from './Modal';
 import OpCard from './OpCard';
+import { useMember } from './Viewer';
 import { GhostRow, SuggQueue, SuggStrips, useDecide } from './Suggestions';
 import { broadcast, dayColor, dayLabel, km, toast } from './util';
 
@@ -70,6 +71,8 @@ function todayDay(plan: Pick<Plan, 'target' | 'days'>) {
 }
 
 export default function Itinerary({ plan, items, owner, pending = [], mine = [] }: { plan: Plan; items: Item[]; owner: boolean; pending?: Proposal[]; mine?: number[] }) {
+  // 둘러보는 비회원은 읽기만: 고치기·추가·지우기·순서·이동수단 단추를 그리지 않는다
+  const canEdit = useMember() || owner;
   const router = useRouter();
   // 대기 중인 제안: 우선순위대로 묶어서 일정 위에 보여 준다
   const groups = useMemo(() => pendingGroups(items, pending), [items, pending]);
@@ -393,7 +396,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
 
   /** 기장은 바로 반영, 승객은 바구니에. 반영(또는 담기)했으면 true */
   const commit = async (ops: Op[], msg?: string) => {
-    if (!ops.length) return false;
+    if (!ops.length || !canEdit) return false;
     if (owner) {
       setBusy(true);
       const r = await applyDirect(plan.id, ops);
@@ -590,7 +593,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
         <header className="sec-head" data-reveal>
           <div>
             <p className="eyebrow">
-              일정 · 가 볼 곳 · {live.length}곳{!owner ? ' · 고치면 제안이 돼요' : ''}
+              일정 · 가 볼 곳 · {live.length}곳{!owner && canEdit ? ' · 고치면 제안이 돼요' : ''}
             </p>
             <h2>
               Places to <em>see</em>
@@ -636,7 +639,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
             const dl = dayLabel(plan, day);
             const ghosts = showSugg ? ghostsByDay.get(day) || [] : [];
             if (day == null && !list.length && !ghosts.length)
-              return (
+              return !canEdit ? null : (
                 <div key="someday" className="itin-day cand">
                   <button type="button" className="itin-add" onClick={() => setEdit({ item: null, day: null })}>
                     <span className="tl-dot" aria-hidden="true">
@@ -672,7 +675,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                     <span className="itin-chev" aria-hidden="true" />
                   </button>
                   {/* 같은 버튼이 "시간순"에서 "되돌리기"로 바뀐다 (키보드 포커스가 그대로 남게) */}
-                  {(sorted && sorted.day === day) || (day != null && outOfOrder(day)) ? (
+                  {canEdit && ((sorted && sorted.day === day) || (day != null && outOfOrder(day))) ? (
                     <button
                       key={`sort-${dayKey(day)}`}
                       type="button"
@@ -732,7 +735,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                         const no = day != null && it.place ? String(i + 1) : '';
                         const tag = it.tag ? TAGS[it.tag] : null;
                         const sub = [it.place && it.place.name !== it.title ? it.place.name : '', it.cost ? fmtMoney(it.cost, curOf(it.cur)) : '', it.memo.split('\n')[0]].filter(Boolean).join(' · ');
-                        const canGo = day != null && r.mark !== 'remove' && !fixed && (i > 0 || !!from || !!it.go);
+                        const canGo = canEdit && day != null && r.mark !== 'remove' && !fixed && (i > 0 || !!from || !!it.go);
                         return (
                           <li
                             key={it.id}
@@ -750,7 +753,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                               {it.time || (it.end ? `~${it.end}` : '')}
                               {it.time && it.end ? <small>–{it.end}</small> : null}
                             </span>
-                            {fixed || r.mark === 'remove' ? (
+                            {fixed || r.mark === 'remove' || !canEdit ? (
                               <span className="tl-dot mono">{no}</span>
                             ) : (
                               <button
@@ -816,7 +819,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                                   <b>지도</b>
                                 </a>
                               ) : null}
-                              {fixed ? (
+                              {!canEdit ? null : fixed ? (
                                 <>
                                   <button type="button" className="link-u" onClick={() => undo(it.id)}>
                                     되돌리기
@@ -851,7 +854,7 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                                 </>
                               )}
                             </div>
-                            {r.mark !== 'remove' ? (
+                            {r.mark !== 'remove' && canEdit ? (
                               <button
                                 type="button"
                                 className="tl-below"
@@ -883,12 +886,14 @@ export default function Itinerary({ plan, items, owner, pending = [], mine = [] 
                       return out;
                     })()}
                   </ol>
-                  <button type="button" className="itin-add" onClick={() => setEdit({ item: null, day })} aria-label={day == null ? '후보 추가' : `${dl.code}에 일정 추가`}>
-                    <span className="tl-dot" aria-hidden="true">
-                      +
-                    </span>
-                    {day == null ? '후보 추가' : '일정 추가'}
-                  </button>
+                  {canEdit ? (
+                    <button type="button" className="itin-add" onClick={() => setEdit({ item: null, day })} aria-label={day == null ? '후보 추가' : `${dl.code}에 일정 추가`}>
+                      <span className="tl-dot" aria-hidden="true">
+                        +
+                      </span>
+                      {day == null ? '후보 추가' : '일정 추가'}
+                    </button>
+                  ) : null}
                 </div>
               </div>
             );

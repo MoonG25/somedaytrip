@@ -161,8 +161,8 @@ ${fxBoard(fx, list, mineSet)}
 <section class="container how" id="how">
   <header class="sec-head" data-reveal><div><p class="eyebrow">How it works</p><h2>Plan it <em>together</em></h2></div></header>
   <ol class="how-steps" role="list" data-stagger="80">
-    <li data-reveal><span class="mono">01</span><b>계획 쓰기</b><p>어디로, 언제, 얼마나. 날짜가 없어도 괜찮아요. 만들 때 정한 <b>비밀번호</b>를 아는 사람이 기장이에요.</p></li>
-    <li data-reveal><span class="mono">02</span><b>링크 보내기</b><p>링크를 받은 친구는 누구나 일정을 고칠 수 있어요. 바로 바뀌지 않고 <b>제안</b>으로 쌓여요.</p></li>
+    <li data-reveal><span class="mono">01</span><b>계획 쓰기</b><p>어디로, 언제, 얼마나. 날짜가 없어도 괜찮아요. 계획을 만든 <b>계정</b>이 기장이에요.</p></li>
+    <li data-reveal><span class="mono">02</span><b>링크 보내기</b><p>링크를 받은 친구는 누구나 볼 수 있고, 섬데트에 가입하면 참가해 일정을 고쳐요. 바로 바뀌지 않고 <b>제안</b>으로 쌓여요.</p></li>
     <li data-reveal><span class="mono">03</span><b>수락 · 거절</b><p>기장이 제안을 보고 골라서 반영해요. 겹치는 변경은 알려 줘요. 원하면 <b>전체 공개</b>로 누구나 보게 할 수도 있어요.</p></li>
   </ol>
 </section>`;
@@ -334,8 +334,8 @@ export function mountPlansPage(root, { list, mine = [], navigate, open = {} }) {
     cleanups.push(() => fio.disconnect());
   }
 
-  /* 다녀온 내 여행: 사진 몇 장과 사진첩·여행기로 가는 길 (내 계획만, 최근 두 개) */
-  const albumSec = root.querySelector('.trips-album');
+  /* 다녀온 내 여행: 사진 몇 장과 사진첩·여행기로 가는 길 (내 계획만, 최근 두 개). 사진첩·여행기는 회원만이라 로그인했을 때만 */
+  const albumSec = document.documentElement.dataset.authed ? root.querySelector('.trips-album') : null;
   const doneMine = all
     .filter((p) => mineSet.has(p.id) && tripPhase(p).phase === 'done')
     .sort((a, b) => String(b.target || '').localeCompare(String(a.target || '')))

@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Locator } from '@playwright/test';
-import { test, expect, createPlan, newPerson, boardAsGuest, finishTrip, uploadPhoto, makeJpeg, sampleColors, seedTrip, collectErrors, signup, login, uid } from './fixtures';
+import { test, expect, createPlan, newPerson, boardAsGuest, viewAsVisitor, finishTrip, uploadPhoto, makeJpeg, sampleColors, seedTrip, collectErrors, signup, login, uid } from './fixtures';
 
 /** 쓰는 칸·읽는 글의 차례: 글 조각(첫 줄)과 사진 */
 const order = (box: Locator) =>
@@ -351,8 +351,8 @@ test('여행기를 쓰면서 일정 보기: 글 옆에 붙어 따라오고, 날�
   expect(errs).toEqual([]);
 });
 
-test('기장이 쓴 여행기는 다른 기기에서도 기장으로 들어오면 고친다 (글은 한 편 그대로, 승객·쿠키 위조는 못 고친다)', async ({ page, browser }) => {
-  const { url, id } = await createPlan(page, { place: '도쿄', pw: 'captain1' });
+test('기장이 쓴 여행기는 다른 기기에서도 기장 계정으로 로그인하면 고친다 (글은 한 편 그대로, 승객은 못 고치고, 비회원에게는 여행기가 없다)', async ({ page, browser }) => {
+  const { url, id, email } = await createPlan(page, { place: '도쿄' });
   await finishTrip(page, browser, url);
   await page.reload();
   const rv = page.locator('#review');
@@ -362,13 +362,11 @@ test('기장이 쓴 여행기는 다른 기기에서도 기장으로 들어오�
   await rv.getByRole('button', { name: '저장', exact: true }).click();
   await expect(rv.locator('.rv-card')).toHaveCount(1);
 
-  // 다른 기기(폴드): 수속에서 기장 비밀번호로 들어오면 내 글로 알아본다
+  // 다른 기기(폴드): 기장 계정으로 로그인하면 수속 없이 기장이고, 내 글로 알아본다
   const { page: m, ctx } = await newPerson(browser, { viewport: { width: 416, height: 581 }, isMobile: true, hasTouch: true });
+  await login(m, email);
   await m.goto(url);
-  await m.fill('[aria-label="기장 비밀번호"]', 'captain1');
-  await m.click('text=기장 인증');
-  await m.click('text=뜯고 탑승하기');
-  await m.locator('.boarding-gate').waitFor({ state: 'detached' });
+  await expect(m.locator('.boarding-gate')).toHaveCount(0);
   const mrv = m.locator('#review');
   await expect(mrv.getByRole('button', { name: '내 여행기 고치기' })).toBeVisible();
   await expect(mrv.locator('.rv-by')).toContainText('(나)');
@@ -385,7 +383,7 @@ test('기장이 쓴 여행기는 다른 기기에서도 기장으로 들어오�
   await expect(rv.locator('.rv-card')).toHaveCount(1);
   await expect(rv.getByRole('button', { name: '내 여행기 고치기' })).toBeVisible();
 
-  // 승객은 기장 글을 고칠 수 없다
+  // 승객(다른 회원)은 기장 글을 고칠 수 없다
   const { page: g, ctx: gctx } = await newPerson(browser);
   await boardAsGuest(g, url, '준호');
   await expect(g.locator('#review').getByRole('button', { name: '✍️ 여행기 쓰기' })).toBeVisible();
@@ -393,19 +391,18 @@ test('기장이 쓴 여행기는 다른 기기에서도 기장으로 들어오�
   await expect(g.locator('#review').getByRole('button', { name: '고치기' })).toHaveCount(0);
   await gctx.close();
 
-  // 방문자 쿠키를 손으로 기장 값('o:계획')으로 바꿔도 기장 글의 주인이 되지 못한다
-  const { page: f, ctx: fctx } = await newPerson(browser);
-  await fctx.addCookies([{ name: 'sdt_uid', value: `o:${id}`, url }]);
-  await boardAsGuest(f, url, '가짜');
-  await expect(f.locator('#review').getByRole('button', { name: '내 여행기 고치기' })).toHaveCount(0);
-  const res = await f.evaluate(async (pid) => (await fetch(`/api/p/${pid}/reviews`)).json(), id);
-  expect(res.reviews.some((r: { mine?: boolean }) => r.mine)).toBe(false);
-  await fctx.close();
+  // 링크만 가진 비회원: 여행기 칸이 없고, 여행기 API도 막힌다
+  const { page: v, ctx: vctx } = await newPerson(browser);
+  await viewAsVisitor(v, url);
+  await expect(v.locator('#review')).toHaveCount(0);
+  expect((await v.request.get(`/api/p/${id}/reviews`)).status()).toBe(401);
+  expect((await v.request.put(`/api/p/${id}/reviews`, { data: { title: '몰래', body: '쓰기' } })).status()).toBe(401);
+  await vctx.close();
 });
 
 test('기장 a와 승객 b가 한 계획에 각자 여행기: b는 a가 올린 글을 읽고, 둘이 동시에 써도 서로 덮지 않는다', async ({ page, browser }) => {
   test.setTimeout(150_000);
-  const { url } = await createPlan(page, { place: '도쿄', pw: 'captain1' });
+  const { url } = await createPlan(page, { place: '도쿄' });
   await finishTrip(page, browser, url);
   await page.reload();
   const rv = page.locator('#review');

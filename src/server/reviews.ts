@@ -117,12 +117,11 @@ export function reviewDb(): ReviewDb {
   return globalThis.__sdtReviews;
 }
 
-/** 기장이 쓴 여행기의 쓴 사람 값. 브라우저 쿠키가 아니라 "이 계획의 기장"에 묶어서,
- *  기장으로 들어온 기기(비밀번호·계정)면 어디서든 자기 글로 알아보고 고친다 */
-export const captainAuthor = (planId: string) => `o:${planId}`;
+/** 회원제 전에 기장 글로 남긴 여행기의 쓴 사람 값 ('o:<계획 id>'). 기장 계정이 다시 저장하면 계정 글로 옮긴다 */
+export const legacyCaptainAuthor = (planId: string) => `o:${planId}`;
 
-/** 여행기에서 "나"로 치는 값들: 이 브라우저·계정, 기장이면 기장 글까지 */
-export const reviewAuthors = (me: string[], planId: string, owner: boolean) => (owner ? [...me, captainAuthor(planId)] : me);
+/** 여행기에서 "나"로 치는 값들: 내 계정, 기장이면 옛 기장 글까지 */
+export const reviewAuthors = (me: string[], planId: string, owner: boolean) => (owner ? [...me, legacyCaptainAuthor(planId)] : me);
 
 /** 화면에 넘기는 모양 (쓴 사람 쿠키 값 대신 '내 글' 표시만) */
 export function toReview(r: ReviewRow, me: string[] = []): Review {

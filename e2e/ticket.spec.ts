@@ -1,5 +1,5 @@
 // 발권 화면 · 탑승권: 여러 도시 여행(via) · 날짜를 정하면 상태 고르기 · 예산을 현지 통화로
-import { test, expect, createPlan, collectErrors, stubPlaces } from './fixtures';
+import { test, expect, createPlan, collectErrors, stubPlaces, authed, join } from './fixtures';
 import type { Page } from '@playwright/test';
 
 /** 목적지 고르기 */
@@ -23,7 +23,6 @@ async function issue(page: Page, owner = '기장', pw = 'test1234') {
   await page.click('.composer-actions [data-save]');
   await page.locator('.issue-modal[open]').waitFor();
   await page.fill('.issue-modal input[name=ownerName]', owner);
-  await page.fill('.issue-modal input[name=pw]', pw);
   await page.click('[data-issue]');
   await page.waitForURL(/\/p\/\w+\//, { timeout: 20_000 });
   await page.locator('.sdt-modal[open]').waitFor();
@@ -33,6 +32,7 @@ async function issue(page: Page, owner = '기장', pw = 'test1234') {
 
 test('경유 도시: 발권 화면에서 더하면 탑승권에 via, 고치기에서 유지·삭제', async ({ page }) => {
   const errs = collectErrors(page);
+  if (!(await authed(page))) await join(page, '기장');
   await page.goto('/new');
   await expect(page.locator('.via-box')).toBeHidden(); // 목적지를 고르기 전엔 없다
   await pickDest(page, '도쿄');
@@ -83,6 +83,7 @@ test('경유 도시는 6곳까지, 좁은 화면에서도 넘치지 않는다', 
   await stubPlaces(ctx);
   const page = await ctx.newPage();
   page.on('dialog', (d) => d.accept());
+  if (!(await authed(page))) await join(page, '기장');
   await page.goto('/new');
   await pickDest(page, '런던');
   for (const q of ['도쿄', '오사카', '후쿠오카', '삿포로', '리스본', '제주']) await addVia(page, q);
@@ -94,7 +95,6 @@ test('경유 도시는 6곳까지, 좁은 화면에서도 넘치지 않는다', 
   await page.click('.composer-mbar [data-save]');
   await page.locator('.issue-modal[open]').waitFor();
   await page.fill('.issue-modal input[name=ownerName]', '기장');
-  await page.fill('.issue-modal input[name=pw]', 'test1234');
   await page.click('[data-issue]');
   await page.waitForURL(/\/p\/\w+\//, { timeout: 20_000 });
   await page.locator('.sdt-modal[open]').waitFor();
@@ -109,6 +109,7 @@ test('경유 도시는 6곳까지, 좁은 화면에서도 넘치지 않는다', 
 });
 
 test('날짜를 정하면 상태를 고른다 → 탑승권 칩 "예약 완료"', async ({ page }) => {
+  if (!(await authed(page))) await join(page, '기장');
   await page.goto('/new');
   await pickDest(page, '후쿠오카');
   await expect(page.locator('.status-seg')).toBeHidden();

@@ -953,6 +953,17 @@ body:has(.basket) .toasts {
   font-size: 14.5px;
   color: var(--ink-2);
 }
+/* 로그인하지 않고 발권하려 할 때: 로그인 · 가입하고 돌아와 발권 */
+.issue-auth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0;
+}
+.issue-auth .faint {
+  font-size: 13px;
+}
 .pw-meter {
   display: flex;
   align-items: center;
@@ -2234,6 +2245,16 @@ html.gate-open .site-header {
 }
 .bg-role .btn {
   justify-self: start;
+}
+/* 회원은 탑승 칸 하나 */
+.bg-roles:has(> .bg-role:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(380px, 100%);
+}
+.bg-auth {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .bg-ico {
   font-size: 26px;

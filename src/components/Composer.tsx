@@ -36,7 +36,7 @@ export default function Composer({
   initial?: Partial<PlanInfo> | null;
   planId?: string;
   copiedCount?: number;
-  /** 로그인했으면 계획 비밀번호 없이 계정으로 발권 */
+  /** 로그인한 계정 (없으면 발권 칸에서 로그인·가입하고 돌아온다) */
   account?: { nick: string } | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -50,7 +50,7 @@ export default function Composer({
       mode,
       initial,
       account: nick ? { nick } : null,
-      onSubmit: async ({ info, stops }: { info: PlanInfo; stops: Stop[] }, extra: { password?: string; remember?: boolean; tear?: () => Promise<void> }) => {
+      onSubmit: async ({ info, stops }: { info: PlanInfo; stops: Stop[] }, extra: { tear?: () => Promise<void> }) => {
         if (mode === 'edit') {
           const r = await updatePlan(planId!, info);
           if (!r.ok) return r.error;
@@ -58,7 +58,7 @@ export default function Composer({
           router.refresh();
           return null;
         }
-        const r = await createPlan({ info, items: stopsToItems(stops || [], info.days), password: extra.password || '', remember: !!extra.remember, copyFrom: mode === 'copy' ? planId : undefined });
+        const r = await createPlan({ info, items: stopsToItems(stops || [], info.days), copyFrom: mode === 'copy' ? planId : undefined });
         if (!r.ok) return r.error;
         rememberPlan(r.data.id);
         await extra.tear?.().catch(() => {});

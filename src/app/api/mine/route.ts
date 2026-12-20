@@ -2,7 +2,7 @@
 // 홈이 다시 불러오기를 반복한다. 그래서 화면 새로고침이 없는 API로 둔다.
 import { NextResponse, type NextRequest } from 'next/server';
 import { repo, users } from '@/server';
-import { currentUser, ownerToken, savedMine, setSavedMine } from '@/server/auth';
+import { currentUser, savedMine, setSavedMine } from '@/server/auth';
 import { allow, clientIp } from '@/server/limit';
 
 export const dynamic = 'force-dynamic';
@@ -39,10 +39,11 @@ export async function POST(req: NextRequest) {
     const known = new Set(fromAccount);
     for (const b of list) if (!known.has(b.plan.id)) await users().link(user.id, b.plan.id, 'member').catch(() => {});
   }
+  const owned = new Set(user ? (await users().links(user.id)).filter((l) => l.role === 'owner').map((l) => l.planId) : []);
   const rows = await Promise.all(
     list.map(async (b) => ({
       bundle: { plan: b.plan, items: b.items },
-      owner: await repo().checkToken(b.plan.id, await ownerToken(b.plan.id)),
+      owner: owned.has(b.plan.id),
       open: b.proposals.filter((p) => p.status === 'open').length,
     }))
   );

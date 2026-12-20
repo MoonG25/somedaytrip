@@ -14,7 +14,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       <h1 className="display">
         Welcome <em>back.</em>
       </h1>
-      <p className="lede">로그인하면 어느 기기에서든 내 계획이 보이고, 계정으로 만든 계획은 비밀번호 없이 기장이에요.</p>
+      <p className="lede">로그인하면 어느 기기에서든 내가 만든 계획과 참가한 계획이 보여요.</p>
       <div className="auth-card">
         <LoginForm next={next} />
       </div>

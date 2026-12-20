@@ -17,17 +17,9 @@ export const myName = () => {
   }
 };
 
-/** 승객이 일정 밖 변경을 제안으로 보낸다. 성공하면 제안 번호 */
-export async function sendMeta(plan: Plan, name: string, meta: MetaOp[], message = '') {
-  const who = name.trim().slice(0, 20);
-  if (!who) {
-    toast('이름을 적어 주세요. 기장이 누가 낸 제안인지 알 수 있게요', '!');
-    return null;
-  }
-  try {
-    localStorage.setItem('sdt:name', who);
-  } catch {}
-  const r = await propose(plan.id, { authorName: who, title: '', message, baseVersion: plan.version, ops: [], meta });
+/** 참가자가 일정 밖 변경을 제안으로 보낸다. 이름은 서버가 계정 닉네임으로 붙인다. 성공하면 제안 번호 */
+export async function sendMeta(plan: Plan, meta: MetaOp[], message = '') {
+  const r = await propose(plan.id, { authorName: myName(), title: '', message, baseVersion: plan.version, ops: [], meta });
   if (!r.ok) {
     toast(r.error, '!');
     return null;
@@ -100,13 +92,11 @@ const formOf = (p: Plan): Form => ({ title: p.title, target: p.target || '', day
 export function InfoProposeModal({ plan, open, onClose }: { plan: Plan; open: boolean; onClose: () => void }) {
   const router = useRouter();
   const [f, setF] = useState<Form>(() => formOf(plan));
-  const [name, setName] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
     setF(formOf(plan));
-    setName(myName());
     setMessage('');
   }, [open, plan]);
   const base = formOf(plan);
@@ -124,7 +114,7 @@ export function InfoProposeModal({ plan, open, onClose }: { plan: Plan; open: bo
           e.preventDefault();
           if (!ops.length) return toast('바꾼 칸이 없어요', '·');
           setBusy(true);
-          const no = await sendMeta(plan, name, ops, message);
+          const no = await sendMeta(plan, ops, message);
           setBusy(false);
           if (no == null) return;
           toast(`제안 #${no}을 보냈어요. 기장이 반영하면 바뀌어요`, '📮');
@@ -157,10 +147,6 @@ export function InfoProposeModal({ plan, open, onClose }: { plan: Plan; open: bo
         <label className="lbl">
           하고 싶은 말 <span className="faint">(선택)</span>
           <input className="inp" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={300} placeholder="예: 연차가 하루 밀려서요" />
-        </label>
-        <label className="lbl">
-          내 이름
-          <input className="inp" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="예: 민지" />
         </label>
         <div className="modal-actions">
           <button type="submit" className="btn btn--solid" disabled={busy || !ops.length}>

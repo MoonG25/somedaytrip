@@ -130,7 +130,6 @@ test('승객: 탑승 수속 · 바구니 · 제안 창 · 사진첩과 크게 �
   // 출발일을 오늘로 (정보 제안 창) → 기장 반영 → 사진첩
   await g.click('text=정보 고치자고 하기');
   await g.locator(`${M} input[type=date]`).fill(today());
-  await g.locator(`${M} input[placeholder="예: 민지"]`).fill('민지');
   await check(g, '정보 제안 창');
   await g.locator(`${M} button[type=submit]`).click();
   await expect(g.locator('.meta-pend li')).toHaveCount(1);

@@ -13,7 +13,6 @@ test('승객이 예산을 더하고 담당을 적어 제안 → 기장이 반영
   await bb.locator('.bb-row').last().locator('input[aria-label="숙소 담당"]').fill('민지');
   const bar = bb.locator('.bb-send');
   await expect(bar).toContainText('변경 1개');
-  await bar.locator('input[aria-label="제안하는 사람 이름"]').fill('민지');
   await bar.locator('button:has-text("제안 보내기")').click();
   await expect(bb.locator('.bb-pend li')).toHaveCount(1);
   await expect(bb.locator('.bb-pend li')).toContainText("예산 '숙소'");
@@ -22,7 +21,7 @@ test('승객이 예산을 더하고 담당을 적어 제안 → 기장이 반영
   // 기장: 대기 중인 예산 제안을 반영
   await page.reload();
   const ob = page.locator('#budget');
-  await expect(ob.locator('.bb-pend li')).toContainText('민지의 제안');
+  await expect(ob.locator('.bb-pend li')).toContainText(/민지\w*의 제안/); // 이름은 제안한 계정의 닉네임
   await ob.locator('.bb-pend li button:has-text("반영")').click();
   await expect(ob.locator('.bb-row')).toHaveCount(1);
   await expect(ob.locator('.bb-row input[aria-label="숙소 담당"]')).toHaveValue('민지');
@@ -38,7 +37,6 @@ test('승객이 계획 정보(출발일)를 고치자고 하면 기장이 위에
   await g.click('text=정보 고치자고 하기');
   const m = g.locator('.sdt-modal[open]');
   await m.locator('input[type=date]').fill('2026-12-06');
-  await m.locator('input[placeholder="예: 민지"]').fill('준호');
   await m.locator('button[type=submit]').click();
   await expect(g.locator('.meta-pend li')).toContainText('출발일');
 

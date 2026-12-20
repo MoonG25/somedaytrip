@@ -21,7 +21,6 @@ async function setDates(page: Page, browser: Browser, url: string, target: strin
   await g.click('text=정보 고치자고 하기');
   await g.locator(`${M} input[type=date]`).fill(target);
   await g.locator(`${M} input[type=number]`).first().fill(String(days));
-  await g.locator(`${M} input[placeholder="예: 민지"]`).fill('민지');
   await g.locator(`${M} button[type=submit]`).click();
   await expect(g.locator('.meta-pend li').first()).toBeVisible();
   await ctx.close();

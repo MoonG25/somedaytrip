@@ -1,8 +1,9 @@
 // 발권 흐름: 한 화면 작성 → 발권 카드 → 계획 화면 · 공항 고르기 · 고치기
-import { test, expect, createPlan, collectErrors } from './fixtures';
+import { test, expect, createPlan, collectErrors, join } from './fixtures';
 
 test('목적지만 고르면 종류·이름 자동 · 발권 카드에서 기장 정하기', async ({ page }) => {
   const errs = collectErrors(page);
+  await join(page, '문');
   await page.goto('/new');
   await expect(page.locator('[data-step="how"] .budget')).toBeHidden();
   await expect(page.locator('.choice-cards.three')).toBeHidden();
@@ -17,11 +18,10 @@ test('목적지만 고르면 종류·이름 자동 · 발권 카드에서 기장
   await page.click('[data-qppl="4"]');
   await page.click('.composer-actions [data-save]');
   await expect(page.locator('.issue-modal[open] .issue-ticket .ticket')).toBeVisible();
-  await page.fill('.issue-modal input[name=ownerName]', '문');
-  await page.fill('.issue-modal input[name=pw]', 'ab');
+  await page.fill('.issue-modal input[name=ownerName]', '');
   await page.click('[data-issue]');
-  await expect(page).toHaveURL(/\/new$/); // 짧은 비밀번호는 거절
-  await page.fill('.issue-modal input[name=pw]', 'gangneung1');
+  await expect(page).toHaveURL(/\/new$/); // 기장 이름이 비면 거절
+  await page.fill('.issue-modal input[name=ownerName]', '문');
   await page.keyboard.press('Enter');
   await page.waitForURL(/\/p\/\w+\//);
   await expect(page.locator('.sdt-modal[open] h2')).toContainText('계획이 생겼어요');
@@ -33,6 +33,7 @@ test('목적지만 고르면 종류·이름 자동 · 발권 카드에서 기장
 });
 
 test('공항이 여러 개인 도시는 칩으로 고르고, 고치기에서도 유지', async ({ page }) => {
+  await join(page, '도쿄기장');
   await page.goto('/new');
   await page.fill('input[name=q]', '도쿄');
   await page.locator('.ac-list li[data-i]').first().waitFor();
@@ -46,7 +47,6 @@ test('공항이 여러 개인 도시는 칩으로 고르고, 고치기에서도 
   await page.click('[data-when="someday"]');
   await page.click('.composer-actions [data-save]');
   await page.fill('.issue-modal input[name=ownerName]', '도쿄기장');
-  await page.fill('.issue-modal input[name=pw]', 'tokyo123');
   await page.click('[data-issue]');
   await page.waitForURL(/\/p\/\w+\//);
   await expect(page.locator('.ticket--big .tk-port.to b')).toHaveText('HND');

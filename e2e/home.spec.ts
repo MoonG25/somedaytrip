@@ -1,5 +1,5 @@
 // 홈 · 내 계획(브라우저 저장 + 쿠키 백업) · 지갑 알림 · 검색용 HTML · 반복 새로고침 없음
-import { test, expect, createPlan, newPerson, boardAsGuest, collectErrors, finishTrip, uploadPhoto } from './fixtures';
+import { test, expect, createPlan, newPerson, boardAsGuest, collectErrors, finishTrip, uploadPhoto, viewAsVisitor } from './fixtures';
 
 test('홈: 서버가 그린 글자 · 예시 계획 없음', async ({ page, request }) => {
   const errs = collectErrors(page);
@@ -23,7 +23,7 @@ test('홈에 들어가도 요청이 반복되지 않는다', async ({ page }) =>
 test('내 계획: 저장소를 지워도 쿠키로, 쿠키를 지워도 저장소로 되살아난다', async ({ page, browser }) => {
   const { url, id } = await createPlan(page);
   const { page: g, ctx } = await newPerson(browser);
-  await boardAsGuest(g, url);
+  await viewAsVisitor(g, url); // 로그인하지 않은 브라우저: 내 계획은 이 브라우저(저장소·쿠키)에만
   await g.evaluate(() => localStorage.clear());
   await g.goto('/');
   await expect(g.locator('[data-mine]')).toBeVisible();

@@ -1,4 +1,5 @@
 // e2e 공용 도우미: 장소 검색 고정 응답 · 계획 만들기 · 탑승 · 일정 추가 · 가입
+// 섬데트는 회원제: 계획을 만드는 사람은 기장 계정으로, 링크로 온 승객도 가입하고 탑승한다 (비회원은 둘러보기만)
 import { withExif } from './exif';
 import { test as base, expect, type Page, type BrowserContext } from '@playwright/test';
 
@@ -64,8 +65,21 @@ export async function newPerson(browser: import('@playwright/test').Browser, opt
 
 export const acceptDialogs = (page: Page) => page.on('dialog', (d) => d.accept());
 
-/** 발권 흐름으로 계획 만들기. 로그인했으면 pw 없이 */
-export async function createPlan(page: Page, { place = '도쿄', pw = 'test1234', owner = '기장', someday = true, travelers = 0 }: { place?: string; pw?: string | null; owner?: string; someday?: boolean; travelers?: number } = {}) {
+/** 이 브라우저가 로그인해 있는지 */
+export const authed = async (page: Page) => (await page.context().cookies()).some((c) => c.name === 'sdt_authed' && !!c.value);
+
+/** 새 계정으로 가입 (닉네임은 겹치지 않게 짧은 꼬리를 붙인다). 이메일·닉네임을 돌려준다 */
+export async function join(page: Page, name = '승객') {
+  const nick = `${name}${uid()}`.slice(0, 20);
+  const email = `${uid()}${uid()}@example.com`;
+  await signup(page, { email, nick });
+  return { email, nick };
+}
+
+/** 발권 흐름으로 계획 만들기. 로그인하지 않았으면 기장 계정부터 만든다.
+ *  owner: 탑승권에 찍히는 기장 이름 (null이면 계정 닉네임 그대로). pw는 예전 호출과 맞추려고 받기만 한다 */
+export async function createPlan(page: Page, { place = '도쿄', pw: _pw, owner = '기장', someday = true, travelers = 0 }: { place?: string; pw?: string | null; owner?: string | null; someday?: boolean; travelers?: number } = {}) {
+  const account = (await authed(page)) ? null : await join(page, owner || '기장');
   await page.goto('/new');
   await page.locator('.composer-form').waitFor();
   await page.fill('input[name=q]', place);
@@ -76,24 +90,31 @@ export async function createPlan(page: Page, { place = '도쿄', pw = 'test1234'
   if (travelers) await page.click(`[data-qppl="${travelers}"]`);
   await page.click('.composer-actions [data-save]');
   await page.locator('.issue-modal[open]').waitFor();
-  if (pw) {
-    await page.fill('.issue-modal input[name=ownerName]', owner);
-    await page.fill('.issue-modal input[name=pw]', pw);
-  }
+  if (owner) await page.fill('.issue-modal input[name=ownerName]', owner);
   await page.click('[data-issue]');
   await page.waitForURL(/\/p\/\w+\//, { timeout: 20_000 });
   await page.locator('.sdt-modal[open]').waitFor();
   await page.click('.sdt-modal[open] .sdt-modal-head button');
   const url = page.url().split('?')[0];
-  return { url, id: url.split('/p/')[1].split('/')[0] };
+  return { url, id: url.split('/p/')[1].split('/')[0], email: account?.email ?? '', nick: account?.nick ?? '' };
 }
 
-/** 링크로 온 승객: 탑승 수속 → 스텁 뜯기 */
+/** 링크로 온 승객(회원): 로그인하지 않았으면 가입부터 → 탑승 수속 → 스텁 뜯기. 닉네임을 돌려준다 */
 export async function boardAsGuest(page: Page, url: string, name?: string) {
+  const account = (await authed(page)) ? null : await join(page, name || '승객');
   await page.goto(url);
   await page.locator('.boarding-gate .ticket').waitFor();
-  if (name) await page.fill('[aria-label="승객 이름"]', name);
   await page.click('text=탑승권 받기');
+  await page.click('text=뜯고 탑승하기');
+  await page.locator('.boarding-gate').waitFor({ state: 'detached' });
+  return account?.nick ?? '';
+}
+
+/** 링크만 가진 비회원: 둘러보기 → 스텁 뜯기 (읽기만) */
+export async function viewAsVisitor(page: Page, url: string) {
+  await page.goto(url);
+  await page.locator('.boarding-gate .ticket').waitFor();
+  await page.getByRole('button', { name: '둘러보기', exact: true }).click();
   await page.click('text=뜯고 탑승하기');
   await page.locator('.boarding-gate').waitFor({ state: 'detached' });
 }
@@ -192,7 +213,6 @@ export async function finishTrip(page: Page, browser: import('@playwright/test')
   await g.click('text=정보 고치자고 하기');
   await g.locator('.sdt-modal[open] input[type=date]').fill(seoulDay(-6));
   await g.locator('.sdt-modal[open] input[type=number]').first().fill('3');
-  await g.locator('.sdt-modal[open] input[placeholder="예: 민지"]').fill('민지');
   await g.locator('.sdt-modal[open] button[type=submit]').click();
   await expect(g.locator('.meta-pend li').first()).toBeVisible();
   await ctx.close();

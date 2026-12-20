@@ -12,6 +12,7 @@ import { BUDGET_SUGGEST } from '@/lib/suggest';
 import { broadcast, toast } from './util';
 import { curOf, fmtMoney } from '@/lib/money';
 import { krwPer } from '@/blog/live.js';
+import { useMember } from './Viewer';
 
 // 숙소·렌터카는 보통 다 같이 낸다
 const GROUP_DEFAULT = /숙소|호텔|료칸|에어비앤비|게스트|렌터카|주유|캠핑/;
@@ -75,6 +76,8 @@ const myName = () => {
 
 export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { plan: Plan; owner: boolean; pending?: PendingMeta[]; mine?: number[] }) {
   const router = useRouter();
+  const member = useMember();
+  const canEdit = owner || member;
   const fromPlan = (): BudgetItem[] =>
     plan.budgetItems.length
       ? plan.budgetItems.map((b, i) => ({ ...b, id: b.id || `b${i}` }))
@@ -140,6 +143,7 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
   };
   /** 고친 뒤 잠깐 쉬면 저장 */
   const change = (next: BudgetItem[], n = ppl) => {
+    if (!canEdit) return; // 둘러보는 비회원은 읽기만
     setRows(next);
     setPpl(n);
     latest.current = { rows: next, ppl: n };
@@ -210,8 +214,6 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
   const ops: MetaOp[] = owner ? [] : budgetOps(base, rows);
   const basePpl = Math.max(1, plan.travelers || 1);
   if (!owner && ppl !== basePpl) ops.push({ type: 'info', field: 'travelers', before: basePpl, after: ppl });
-  const [name, setName] = useState('');
-  useEffect(() => setName(myName()), []);
   const [sending, setSending] = useState(false);
   const reset = () => {
     setRows(fromPlan());
@@ -219,14 +221,9 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
     setState('idle');
   };
   const send = async () => {
-    const who = name.trim().slice(0, 20);
-    if (!who) return toast('이름을 적어 주세요. 기장이 누가 낸 제안인지 알 수 있게요', '!');
-    try {
-      localStorage.setItem('sdt:name', who);
-    } catch {}
     setSending(true);
     const r = await propose(plan.id, {
-      authorName: who,
+      authorName: myName(), // 서버가 계정 닉네임으로 바꿔 붙인다
       title: '',
       message: '',
       baseVersion: plan.version,
@@ -281,15 +278,17 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
             <b className="num">{won(all)}</b>
           </div>
         ) : null}
-        <div className="stepper bb-ppl" aria-label="인원">
-          <button type="button" onClick={() => change(rows, Math.max(1, ppl - 1))} aria-label="한 명 줄이기" disabled={ppl <= 1}>
-            −
-          </button>
-          <output>{ppl}명</output>
-          <button type="button" onClick={() => change(rows, Math.min(50, ppl + 1))} aria-label="한 명 늘리기">
-            +
-          </button>
-        </div>
+        {canEdit ? (
+          <div className="stepper bb-ppl" aria-label="인원">
+            <button type="button" onClick={() => change(rows, Math.max(1, ppl - 1))} aria-label="한 명 줄이기" disabled={ppl <= 1}>
+              −
+            </button>
+            <output>{ppl}명</output>
+            <button type="button" onClick={() => change(rows, Math.min(50, ppl + 1))} aria-label="한 명 늘리기">
+              +
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {per > 0 ? (
@@ -340,9 +339,9 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
                 }
               >
                 <span className="bb-dot" aria-hidden="true" />
-                <input className="bb-name" value={b.name} maxLength={20} aria-label="항목 이름" placeholder="항목" onChange={(e) => set(i, { name: e.target.value })} />
+                <input className="bb-name" value={b.name} maxLength={20} aria-label="항목 이름" placeholder="항목" readOnly={!canEdit} onChange={(e) => set(i, { name: e.target.value })} />
                 {ppl > 1 ? (
-                  <button type="button" className="b-per" aria-pressed={b.per === 'group'} onClick={() => flip(i)} title="누르면 1인당 ↔ 다 같이로 바꾸고 금액도 맞춰 계산해요">
+                  <button type="button" className="b-per" aria-pressed={b.per === 'group'} disabled={!canEdit} onClick={() => flip(i)} title="누르면 1인당 ↔ 다 같이로 바꾸고 금액도 맞춰 계산해요">
                     {b.per === 'group' ? '다 같이' : '1인당'}
                   </button>
                 ) : (
@@ -356,6 +355,7 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
                       aria-label={`${b.name || '항목'} 금액 (${b.per === 'group' && ppl > 1 ? '다 같이' : '1인당'}, ${local ? unitOf(cur) : '원'})`}
                       value={text}
                       placeholder="0"
+                      readOnly={!canEdit}
                       onFocus={() => setDraft({ i, text })}
                       onBlur={() => setDraft(null)}
                       onChange={(e) => {
@@ -374,16 +374,20 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
                   {b.per === 'group' && ppl > 1 && b.amount ? `1인 ${won(b.amount / ppl)}` : local && b.amount ? won(b.amount) : ''}
                   {pct ? <span className="bb-pct"> {pct}%</span> : null}
                 </small>
-                <button type="button" className="bb-del" aria-label={`${b.name || '항목'} 지우기`} onClick={() => remove(i)}>
-                  ✕
-                </button>
+                {canEdit ? (
+                  <button type="button" className="bb-del" aria-label={`${b.name || '항목'} 지우기`} onClick={() => remove(i)}>
+                    ✕
+                  </button>
+                ) : (
+                  <span />
+                )}
                 <div className="bb-who">
-                  <button type="button" className={`bb-booked${b.booked ? ' on' : ''}`} aria-pressed={!!b.booked} onClick={() => set(i, { booked: !b.booked })}>
+                  <button type="button" className={`bb-booked${b.booked ? ' on' : ''}`} aria-pressed={!!b.booked} disabled={!canEdit} onClick={() => set(i, { booked: !b.booked })}>
                     {b.booked ? '✓ 예약 끝' : '예약 전'}
                   </button>
                   <label>
                     <span className="faint">담당</span>
-                    <input value={b.who || ''} maxLength={20} placeholder="누가 맡아요?" aria-label={`${b.name || '항목'} 담당`} onChange={(e) => set(i, { who: e.target.value })} />
+                    <input value={b.who || ''} maxLength={20} placeholder={canEdit ? '누가 맡아요?' : ''} aria-label={`${b.name || '항목'} 담당`} readOnly={!canEdit} onChange={(e) => set(i, { who: e.target.value })} />
                   </label>
                 </div>
               </li>
@@ -391,7 +395,7 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
           })}
         </ul>
       ) : (
-        <p className="muted bb-empty">아직 예산이 없어요. 아래에 항목을 더해 보세요.</p>
+        <p className="muted bb-empty">아직 예산이 없어요.{canEdit ? ' 아래에 항목을 더해 보세요.' : ''}</p>
       )}
 
       {pending.length ? (
@@ -428,6 +432,7 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
         </ul>
       ) : null}
 
+      {canEdit ? (
       <>
         <form
           className="bb-add"
@@ -455,13 +460,13 @@ export default function BudgetBoard({ plan, owner, pending = [], mine = [] }: { 
           </div>
         ) : null}
       </>
+      ) : null}
 
       {!owner && ops.length ? (
         <div className="bb-send" role="region" aria-label="예산 제안 보내기">
           <p>
             <b>변경 {ops.length}개</b> <span className="faint">· 기장이 반영하면 바뀌어요</span>
           </p>
-          <input className="inp" value={name} maxLength={20} placeholder="내 이름" aria-label="제안하는 사람 이름" onChange={(e) => setName(e.target.value)} />
           <button type="button" className="btn btn--sm" onClick={reset}>
             되돌리기
           </button>

@@ -1,10 +1,10 @@
 'use server';
-// 서버 액션: 화면에서 부르는 모든 쓰기. 기장 확인과 비밀번호 검사는 여기(서버)에서만 한다.
+// 서버 액션: 화면에서 부르는 모든 쓰기. 섬데트는 회원제라 쓰기는 로그인한 계정만, 기장 일은 기장 계정만 (확인은 여기 서버에서).
 import { revalidatePath } from 'next/cache';
 import type { BudgetItem, Bundle, Item, MetaOp, Op, PlanInfo } from '@/lib/types';
 import { cleanItem } from '@/lib/clean';
 import { repo, users, RepoError, isRepoError } from '@/server';
-import { authorIds, clearOwnerToken, currentUser, ownerToken, savedMine, setOwnerToken, setSavedMine, visitorId } from '@/server/auth';
+import { authorIds, clearOwnerToken, currentUser, member, ownerToken, savedMine, setOwnerToken, setSavedMine } from '@/server/auth';
 import { uid } from '@/server/secret';
 import { blobs, photoDb, photoFiles } from '@/server/photos';
 import { headers } from 'next/headers';
@@ -39,20 +39,17 @@ async function accountOwner(id: string) {
   return u && (await users().owners(id)).includes(u.id) ? u : null;
 }
 
-/** 기장 토큰. 쿠키가 없거나 풀렸어도 로그인한 계정이 기장이면 새로 받아 쿠키에 둔다 */
+/** 기장 일에 쓰는 내부 열쇠. 기장 계정으로 로그인했을 때만 내준다 (쿠키에 없거나 풀렸으면 새로 받아 둔다) */
 async function token(id: string) {
+  if (!(await accountOwner(id))) throw new RepoError((await currentUser()) ? '기장만 할 수 있어요' : '기장 계정으로 로그인해 주세요', 'forbidden');
   const t = await ownerToken(id);
   if (t && (await repo().checkToken(id, t))) return t;
-  if (await accountOwner(id)) {
-    const fresh = await repo().grant(id);
-    await setOwnerToken(id, fresh, true);
-    return fresh;
-  }
-  if (!t) throw new RepoError('기장 인증이 필요해요', 'forbidden');
-  return t;
+  const fresh = await repo().grant(id);
+  await setOwnerToken(id, fresh, true);
+  return fresh;
 }
 
-export async function createPlan(input: { info: PlanInfo; items: Item[]; password: string; remember: boolean; copyFrom?: string }) {
+export async function createPlan(input: { info: PlanInfo; items: Item[]; copyFrom?: string }) {
   return run(async () => {
     let items = input.items;
     if (input.copyFrom) {
@@ -61,57 +58,25 @@ export async function createPlan(input: { info: PlanInfo; items: Item[]; passwor
       if (!src || src.plan.visibility !== 'public') throw new RepoError('복사할 수 없는 계획이에요', 'forbidden');
       items = src.items.map((i) => ({ ...i, id: uid(8) }));
     }
-    // 로그인했으면 계획 비밀번호 없이 계정이 기장이 된다 (안에서는 아무도 모르는 비밀번호를 둔다)
+    // 계획을 만든 계정이 기장이다. 저장소는 계획마다 비밀번호를 두지만, 아무도 모르는 값을 넣어 쓰지 않는다
     const user = await currentUser();
-    const password = user && !input.password ? uid(24) : String(input.password ?? '');
-    const info = user ? { ...input.info, ownerName: input.info.ownerName || user.nick } : input.info;
-    const { bundle, token: t } = await repo().create(info, items.map(cleanItem), password, input.copyFrom ? { copiedFrom: input.copyFrom } : {});
-    await setOwnerToken(bundle.plan.id, t, user ? true : !!input.remember);
-    if (user) await users().link(user.id, bundle.plan.id, 'owner');
+    if (!user) throw new RepoError('로그인하면 발권할 수 있어요', 'forbidden');
+    const info = { ...input.info, ownerName: String(input.info.ownerName || '').trim() || user.nick };
+    const { bundle, token: t } = await repo().create(info, items.map(cleanItem), uid(24), input.copyFrom ? { copiedFrom: input.copyFrom } : {});
+    await setOwnerToken(bundle.plan.id, t, true);
+    await users().link(user.id, bundle.plan.id, 'owner');
     touch(bundle.plan.id);
     return { id: bundle.plan.id, slug: bundle.plan.slug };
   });
 }
 
-export async function login(id: string, password: string, remember: boolean) {
-  return run(async () => {
-    // 같은 곳(IP)에서 10분에 8번까지. 누가 일부러 틀려도 기장의 다른 기기는 막히지 않게 IP 단위로 센다
-    const ip = ((await headers()).get('x-forwarded-for') || 'local').split(',')[0].trim();
-    if (!allow(`login:${ip}:${id}`, 8, 600_000)) throw new RepoError('비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요', 'locked');
-    const t = await repo().login(id, String(password ?? ''));
-    await setOwnerToken(id, t, !!remember);
-    // 로그인한 상태로 비밀번호를 맞히면 이 계획을 내 계정에 연결한다 (다음부터는 비밀번호 없이)
-    const u = await currentUser();
-    if (u) await users().link(u.id, id, 'owner');
-    return { linked: !!u };
-  });
-}
-
-export async function logout(id: string) {
-  return run(async () => {
-    const t = await ownerToken(id);
-    if (t) await repo().logout(id, t);
-    await clearOwnerToken(id);
-    return null;
-  });
-}
-
-export async function changePassword(id: string, current: string, next: string) {
-  return run(async () => {
-    // 계정 기장은 지금 비밀번호 없이 정할 수 있다 (계정으로 만든 계획은 비밀번호를 아무도 모른다)
-    if (!current && (await accountOwner(id))) await repo().setPassword(id, await token(id), String(next ?? ''));
-    else await repo().changePassword(id, await token(id), String(current ?? ''), String(next ?? ''));
-    return null;
-  });
-}
-
-/** 탑승권을 내 지갑(계정)에 저장. 지금 기장이면 기장으로, 아니면 탑승한 계획으로 */
+/** 탑승권을 내 지갑(계정)에 저장: 링크로 들어온 계획에 참가한다 (기장인 계획은 기장 그대로) */
 export async function saveTicket(id: string) {
   return run(async () => {
     const u = await currentUser();
     if (!u) throw new RepoError('로그인이 필요해요', 'forbidden');
     if (!(await repo().get(id))) throw new RepoError('계획을 찾을 수 없어요', 'not_found');
-    const owner = await repo().checkToken(id, await ownerToken(id));
+    const owner = (await users().owners(id)).includes(u.id);
     await users().link(u.id, id, owner ? 'owner' : 'member');
     return { role: owner ? 'owner' : 'member' };
   });
@@ -125,18 +90,6 @@ export async function unsaveTicket(id: string) {
     if ((await users().owners(id)).includes(u.id)) throw new RepoError('기장인 계획은 지갑에서 뺄 수 없어요', 'invalid');
     await users().unlink(u.id, id);
     await setSavedMine((await savedMine()).filter((x) => x !== id));
-    return null;
-  });
-}
-
-/** 지금 기장인 계획을 내 계정에 연결 (기존 계획 가져오기) */
-export async function claimPlan(id: string) {
-  return run(async () => {
-    const u = await currentUser();
-    if (!u) throw new RepoError('로그인이 필요해요', 'forbidden');
-    const t = await ownerToken(id);
-    if (!(await repo().checkToken(id, t))) throw new RepoError('기장 인증이 필요해요', 'forbidden');
-    await users().link(u.id, id, 'owner');
     return null;
   });
 }
@@ -161,8 +114,9 @@ export async function setBudget(id: string, budgetItems: BudgetItem[], travelers
   });
 }
 
-/** 체크리스트는 모두의 것 (링크를 가진 누구나). 장난·도배를 막으려고 IP당 1분에 60번까지 */
+/** 체크리스트는 참가한 모두의 것 (로그인한 누구나). 장난·도배를 막으려고 IP당 1분에 60번까지 */
 async function checklistLimit(id: string) {
+  await member();
   const ip = ((await headers()).get('x-forwarded-for') || 'local').split(',')[0].trim();
   if (!allow(`ck:${ip}:${id}`, 60, 60_000)) throw new RepoError('너무 빠르게 고치고 있어요. 잠시 뒤에 다시 해 주세요', 'limited');
 }
@@ -196,11 +150,10 @@ export async function applyDirect(id: string, ops: Op[]) {
 
 export async function propose(id: string, p: { authorName: string; title: string; message: string; baseVersion: number; ops: Op[]; meta?: MetaOp[] }) {
   return run(async () => {
-    // 로그인했으면 계정으로 (기기가 달라도 같은 사람), 아니면 이 브라우저로
-    const u = await currentUser();
-    const me = u ? `u:${u.id}` : (await visitorId(true))!;
-    const pr = await repo().propose(id, { ...p, authorId: me, authorName: u ? u.nick : p.authorName });
-    if (u) await users().link(u.id, id, 'member');
+    // 제안은 회원만: 쓴 사람은 계정 (기기가 달라도 같은 사람)
+    const u = await member();
+    const pr = await repo().propose(id, { ...p, authorId: `u:${u.id}`, authorName: u.nick });
+    await users().link(u.id, id, 'member');
     touch(id);
     const summary = [pr.ops.length ? describeOps(pr.ops, []) : '', pr.meta?.length ? describeMeta(pr.meta) : ''].filter(Boolean).join(', ');
     after(() => notifyProposal(id, pr.no, pr.authorName, summary).catch((e) => console.error('[notify]', e)));

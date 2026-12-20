@@ -1,6 +1,6 @@
 // 여행 도장: 여행 중이면 출국 도장과 'TODAY', 일정이 끝나면 기장이 '다녀왔어요'를 눌러 도착 도장
 import type { Browser, Page } from '@playwright/test';
-import { test, expect, createPlan, newPerson, boardAsGuest } from './fixtures';
+import { test, expect, createPlan, newPerson, boardAsGuest, authed, join } from './fixtures';
 
 const M = '.sdt-modal[open]';
 const seoul = (n: number) => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(Date.now())) + n * 86_400_000).toISOString().slice(0, 10);
@@ -12,7 +12,6 @@ async function setDates(page: Page, browser: Browser, url: string, target: strin
   await g.click('text=정보 고치자고 하기');
   await g.locator(`${M} input[type=date]`).fill(target);
   await g.locator(`${M} input[type=number]`).first().fill(String(days));
-  await g.locator(`${M} input[placeholder="예: 민지"]`).fill('민지');
   await g.locator(`${M} button[type=submit]`).click();
   await expect(g.locator('.meta-pend li')).toHaveCount(2);
   await page.reload();
@@ -90,6 +89,7 @@ test('일정이 다 지나면 저절로 다녀옴, 기장은 "안 갔어요"로 
 
 /** 발권 화면에서: 목적지 · 경유 도시 · 날짜 · 예약 완료로 계획 만들기 (목록의 탑승권에 예약 도장이 찍히게) */
 async function bookedWithVia(page: Page, dest: string, via: string[]) {
+  if (!(await authed(page))) await join(page, '기장');
   await page.goto('/new');
   await page.fill('input[name=q]', dest);
   await page.locator('#ac-dest li[data-i]').first().waitFor();
@@ -110,7 +110,6 @@ async function bookedWithVia(page: Page, dest: string, via: string[]) {
   await page.click('.composer-actions [data-save]');
   await page.locator('.issue-modal[open]').waitFor();
   await page.fill('.issue-modal input[name=ownerName]', '기장');
-  await page.fill('.issue-modal input[name=pw]', 'test1234');
   await page.click('[data-issue]');
   await page.waitForURL(/\/p\/\w+\//, { timeout: 20_000 });
   await page.locator('.sdt-modal[open]').waitFor();

@@ -1,8 +1,8 @@
-// 사진 올리기·목록. 링크를 가진 사람 누구나 올린다 (체크리스트처럼). 지우기는 올린 사람과 기장만.
+// 사진 올리기·목록. 회원만 보고 올린다 (링크만 가진 비회원에게는 사진첩을 보여 주지 않는다). 지우기는 올린 사람과 기장만.
 // 브라우저가 먼저 줄여서(큰 사진 1600px · 작은 사진 480px, 사진 정보는 떼고) 보내고, 찍은 시각·위치는 따로 받는다.
 import { NextResponse } from 'next/server';
 import { repo } from '@/server';
-import { authorIds, currentUser, visitorId } from '@/server/auth';
+import { authorIds, currentUser } from '@/server/auth';
 import { allow, clientIp } from '@/server/limit';
 import { uid } from '@/server/secret';
 import { blobs, nearPlace, photoDb, PHOTO_MAX, sniff, toPhoto, type PhotoRow } from '@/server/photos';
@@ -16,6 +16,7 @@ const fail = (error: string, status = 400) => NextResponse.json({ error }, { sta
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!(await repo().get(id))) return fail('계획을 찾을 수 없어요', 404);
+  if (!(await currentUser())) return fail('로그인하면 볼 수 있어요', 401);
   const me = await authorIds();
   return NextResponse.json({ photos: (await photoDb().list(id)).map((r) => toPhoto(r, me)) });
 }
@@ -24,6 +25,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const b = await repo().get(id);
   if (!b) return fail('계획을 찾을 수 없어요', 404);
+  const u = await currentUser();
+  if (!u) return fail('로그인하면 올릴 수 있어요', 401);
   if (!allow(`photo:${clientIp(req)}:${id}`, 60, 600_000)) return fail('사진을 너무 빠르게 올리고 있어요. 잠시 뒤에 다시 해 주세요', 429);
   if ((await photoDb().count(id)) >= PHOTO_MAX) return fail(`사진은 계획마다 ${PHOTO_MAX}장까지예요`, 409);
 
@@ -50,9 +53,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const lat = n('lat', -90, 90);
   const lng = n('lng', -180, 180);
   const takenAt = n('takenAt', 946684800000, Date.now() + 86_400_000); // 2000년 ~ 내일
-  const u = await currentUser();
-  const authorId = u ? `u:${u.id}` : (await visitorId(true))!;
-  const authorName = (u?.nick || String(form.get('authorName') || '').trim()).slice(0, 20) || '승객';
+  const authorId = `u:${u.id}`;
+  const authorName = u.nick.slice(0, 20);
   const pid = uid(10);
   const key = `${uid(12)}`;
   const ext = (t: string) => (t === 'image/webp' ? 'webp' : 'jpg');

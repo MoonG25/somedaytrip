@@ -279,22 +279,15 @@ export function renderComposer({ mode = 'new', copiedCount = 0, account = null }
           ${
             account
               ? `<div class="owner-box">
-            <p class="owner-lede"><b>🧑‍✈️ ${esc(account.nick)} 계정으로 발권해요.</b> 계획 비밀번호 없이, 어느 기기에서든 로그인만 하면 기장이에요.</p>
+            <p class="owner-lede"><b>🧑‍✈️ ${esc(account.nick)} 계정으로 발권해요.</b> 어느 기기에서든 로그인만 하면 기장이에요.</p>
             <label class="field-block half">${lbl('기장 이름', '친구들에게 보여요')}<input class="inp" name="ownerName" maxlength="20" autocomplete="nickname"></label>
-            <input type="hidden" name="pw" value=""><input type="checkbox" name="remember" checked hidden>
           </div>`
               : `<div class="owner-box">
-            <p class="owner-lede"><b>🔑 비밀번호를 아는 사람이 이 계획의 기장이에요.</b> 제안 수락·거절, 직접 수정, 삭제를 할 수 있어요. 다른 기기에서도 비밀번호만 넣으면 기장으로 돌아와요. <b>잊으면 되찾을 수 없어요.</b></p>
-            <div class="grid2">
-              <label class="field-block">${lbl('기장 이름', '친구들에게 보여요')}<input class="inp" name="ownerName" maxlength="20" placeholder="예: 민지" autocomplete="nickname"></label>
-              <label class="field-block">${lbl('비밀번호', '4자 이상')}<span class="pw-wrap"><input class="inp" type="password" name="pw" autocomplete="new-password"><button type="button" class="pw-show" data-pw-show aria-pressed="false">보기</button></span></label>
-            </div>
-            <div class="pw-meter" data-s="-1"><i></i><span>친구들과 같이 쓰는 비밀번호는 피하세요</span></div>
-            <label class="switch"><input type="checkbox" name="remember" checked><span class="switch-ui" aria-hidden="true"></span>이 브라우저에서 기장으로 기억하기 <span class="faint">(공용 PC라면 끄세요)</span></label>
-            <p class="issue-login faint">💡 가입하면 비밀번호 없이 어느 기기에서든 기장이에요 · <a class="link-u" href="/login?next=/new">로그인</a> · <a class="link-u" href="/signup?next=/new">가입</a> <span>(쓰던 내용은 그대로 남아요)</span></p>
+            <p class="owner-lede"><b>🧑‍✈️ 섬데트 계정으로 발권해요.</b> 계획을 만든 계정이 기장이에요. 어느 기기에서든 로그인만 하면 기장으로 돌아와요.</p>
+            <p class="issue-auth"><a class="btn btn--solid" href="/login?next=/new" data-auth-next>로그인</a><a class="btn" href="/signup?next=/new" data-auth-next>가입</a><span class="faint">쓰던 내용은 그대로 남아요</span></p>
           </div>`
           }
-          <div class="modal-actions"><button type="button" class="btn btn--solid" data-issue>✂ 발권하고 탑승하기</button></div>
+          ${account ? `<div class="modal-actions"><button type="button" class="btn btn--solid" data-issue>✂ 발권하고 탑승하기</button></div>` : ''}
         </div>
       </div>
     </dialog>`
@@ -317,18 +310,6 @@ export function renderComposer({ mode = 'new', copiedCount = 0, account = null }
 <div class="composer-mbar"><span class="mbar-ticket mono"></span><button type="button" class="btn btn--solid btn--sm" data-save>${editing ? '저장' : '발권하기 →'}</button></div>`;
 }
 
-const strength = (pw) => {
-  if (pw.length < 4) return 0;
-  let kinds = 0;
-  if (/[a-z]/.test(pw)) kinds++;
-  if (/[A-Z]/.test(pw)) kinds++;
-  if (/\d/.test(pw)) kinds++;
-  if (/[^a-zA-Z\d]/.test(pw)) kinds++;
-  if (pw.length >= 10 && kinds >= 2) return 3;
-  if (pw.length >= 7 && kinds >= 2) return 2;
-  return 1;
-};
-const STRENGTH = ['너무 짧아요 (4자 이상)', '쓸 수는 있어요', '괜찮아요', '튼튼해요'];
 
 /** 380000 → "38만 원" */
 const manwon = (n) => {
@@ -674,12 +655,6 @@ export function mountComposer(root, { mode = 'new', initial = null, onSubmit, ac
     if (['q', 'vq', 'sq', 'newCheck', 'bName', 'bAmt', 'tagIn', 'linkIn'].includes(e.target.name) || e.target.closest('.budget-list') || e.target.closest('.link-edit')) return;
     if (e.target.name === 'title') autoTitle = !e.target.value.trim(); // 직접 고치면 자동 이름은 멈춘다 (다 지우면 다시 자동)
     if (e.target.name === 'iata') requestAnimationFrame(drawDest); // 직접 넣은 공항도 칩에 보이게
-    if (e.target.name === 'pw') {
-      const m = root.querySelector('.pw-meter');
-      const s = strength(form.pw.value);
-      m.dataset.s = form.pw.value ? s : -1;
-      m.querySelector('span').textContent = form.pw.value ? STRENGTH[s] : '친구들과 같이 쓰는 비밀번호는 피하세요';
-    }
     read();
     update();
   });
@@ -1455,32 +1430,29 @@ export function mountComposer(root, { mode = 'new', initial = null, onSubmit, ac
     if (whenMode === 'date' && !d.target) return fail('달력에서 가는 날을 골라 주세요', '.cal');
     return true;
   };
-  /* ---------- 발권 카드: 기장 이름 · 비밀번호 ---------- */
+  /* ---------- 발권 카드: 기장 이름 (로그인하지 않았으면 로그인·가입하고 돌아와 발권) ---------- */
   const issue = root.querySelector('.issue-modal');
   const issueTicket = root.querySelector('.issue-ticket');
   const openIssue = () => {
     syncBudget();
     issueTicket.innerHTML = ticketHTML({ ...d, id: 'issue', href: '' }, { preview: true }).replace(' data-reveal', '');
     if (!issue.open) issue.showModal();
-    setTimeout(() => (d.ownerName && !account ? form.pw : form.ownerName).focus(), 30);
+    setTimeout(() => (account ? form.ownerName : issue.querySelector('[data-auth-next]'))?.focus(), 30);
   };
+  // 로그인·가입하고 이 화면(복사면 ?from=까지)으로 돌아온다
+  issue?.querySelectorAll('[data-auth-next]').forEach((a) => (a.href = `${a.getAttribute('href').split('?')[0]}?next=${encodeURIComponent(location.pathname + location.search)}`));
   issue?.querySelector('[data-issue-close]').addEventListener('click', () => issue.close());
   issue?.addEventListener('mousedown', (e) => e.target === issue && issue.close());
-  issue?.querySelector('[data-pw-show]')?.addEventListener('click', (e) => {
-    const on = form.pw.type === 'password';
-    form.pw.type = on ? 'text' : 'password';
-    e.currentTarget.textContent = on ? '숨기기' : '보기';
-    e.currentTarget.setAttribute('aria-pressed', String(on));
-  });
   issue?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing && e.target.matches('input')) {
       e.preventDefault();
-      issue.querySelector('[data-issue]').click();
+      issue.querySelector('[data-issue]')?.click();
     }
   });
   const ownerOk = () => {
     read();
-    const bad = !d.ownerName ? ['기장 이름을 적어 주세요', 'ownerName'] : !account && form.pw.value.length < 4 ? ['비밀번호는 4자 이상이어야 해요', 'pw'] : null;
+    if (!account) return false;
+    const bad = !d.ownerName ? ['기장 이름을 적어 주세요', 'ownerName'] : null;
     if (bad) {
       toast(bad[0], '!');
       form[bad[1]].focus();
@@ -1504,7 +1476,7 @@ export function mountComposer(root, { mode = 'new', initial = null, onSubmit, ac
       const t = issueTicket?.querySelector('.ticket');
       return t ? tearStub(t) : Promise.resolve();
     };
-    const err = await onSubmit({ info, stops }, editing ? {} : { password: form.pw.value, remember: form.remember.checked, tear });
+    const err = await onSubmit({ info, stops }, editing ? {} : { tear });
     if (!alive) return;
     saveBtns.forEach((b) => (b.disabled = false));
     if (err) return toast(err, '!');

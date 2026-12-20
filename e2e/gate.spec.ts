@@ -1,14 +1,15 @@
-// 탑승 수속: 링크로 처음 오면 탑승권 → 승객/기장 → 스텁 뜯고 입장
-import { test, expect, createPlan, newPerson, boardAsGuest } from './fixtures';
+// 탑승 수속: 링크로 처음 오면 탑승권 → 회원은 내 이름으로, 비회원은 둘러보기나 로그인 → 스텁 뜯고 입장
+import { test, expect, createPlan, newPerson, join } from './fixtures';
 
 test('승객: 처음엔 수속, 스텁을 잡아 뜯으면 입장, 다시 오면 바로', async ({ page, browser }) => {
   const { url } = await createPlan(page);
   const { page: g, ctx } = await newPerson(browser);
+  const { nick } = await join(g, '지민');
   await g.goto(url);
   await expect(g.locator('.boarding-gate h2')).toContainText('기장');
-  await g.fill('[aria-label="승객 이름"]', '지민');
+  await expect(g.locator('.bg-role')).toHaveCount(1); // 회원은 내 이름으로 탑승하는 칸 하나
   await g.click('text=탑승권 받기');
-  await expect(g.locator('.bg-pass')).toContainText('지민');
+  await expect(g.locator('.bg-pass')).toContainText(nick);
   // 절취선은 점선이 아니라 구멍 줄 (스텁 가장자리를 파낸다)
   expect(await g.locator('.boarding-gate .ticket-link .tk-stub').evaluate((e) => getComputedStyle(e).maskImage)).toContain('radial-gradient');
   // 조금만 당기면 절취선 한쪽 끝만 찢기고 입장하지 않는다. 놓아도 찢긴 데는 다시 붙지 않는다
@@ -35,18 +36,21 @@ test('승객: 처음엔 수속, 스텁을 잡아 뜯으면 입장, 다시 오면
   await ctx.close();
 });
 
-test('기장: 수속에서 비밀번호 → 기장으로 입장 (틀리면 안내)', async ({ page, browser }) => {
-  const { url } = await createPlan(page, { pw: 'captain1' });
+test('기장: 다른 기기에서 수속의 로그인으로 들어오면 기장 (비밀번호 칸은 없다)', async ({ page, browser }) => {
+  const { url, email } = await createPlan(page);
   const { page: c, ctx } = await newPerson(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await c.goto(url);
-  await c.fill('[aria-label="기장 비밀번호"]', 'wrong-pw');
-  await c.click('text=기장 인증');
-  await expect(c.locator('.boarding-gate .form-error')).toBeVisible();
-  await c.fill('[aria-label="기장 비밀번호"]', 'captain1');
-  await c.click('text=기장 인증');
-  await expect(c.locator('.boarding-gate.is-ready')).toBeVisible();
-  await c.click('text=뜯고 탑승하기');
+  await expect(c.locator('[aria-label="기장 비밀번호"]')).toHaveCount(0);
+  await expect(c.locator('[aria-label="승객 이름"]')).toHaveCount(0);
+  await expect(c.getByRole('button', { name: '둘러보기', exact: true })).toBeVisible();
+  await c.locator('.boarding-gate').getByRole('link', { name: '로그인', exact: true }).click();
+  await c.waitForURL(/\/login\?next=/);
+  await c.fill('input[type=email]', email);
+  await c.fill('input[type=password]', 'pass12345');
+  await c.click('.auth-submit');
+  await c.waitForURL((u) => u.pathname.startsWith('/p/'));
   await expect(c.locator('.role-bar.is-owner')).toBeVisible();
+  await expect(c.locator('.boarding-gate')).toHaveCount(0);
   expect(await c.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   await ctx.close();
 });
@@ -66,12 +70,23 @@ test('홈에서 탑승권을 뜯고 오면 수속을 건너뛴다', async ({ pag
   await ctx.close();
 });
 
-test('승객 탑승 직후 저장 권유는 계획마다 한 번', async ({ page, browser }) => {
+test('승객: 가입하고 돌아오면 같은 수속에서 내 이름으로 탑승한다', async ({ page, browser }) => {
   const { url } = await createPlan(page);
   const { page: g, ctx } = await newPerson(browser);
-  await boardAsGuest(g, url, '손님');
-  await expect(g.locator('.save-nudge')).toContainText('이 브라우저에만');
-  await g.reload();
-  await expect(g.locator('.save-nudge')).toHaveCount(0);
+  await g.goto(url);
+  await g.locator('.boarding-gate').getByRole('link', { name: '가입', exact: true }).click();
+  await g.waitForURL(/\/signup\?next=/);
+  await g.fill('input[type=email]', `j_${Date.now()}@example.com`);
+  await g.fill('input[autocomplete=nickname]', `준${Date.now() % 100000}`);
+  await g.fill('input[autocomplete=new-password]', 'pass12345');
+  await g.check('.auth-agree input');
+  await expect(g.locator('#h-nick')).toContainText('쓸 수 있는');
+  await g.click('.auth-submit');
+  await g.waitForURL((u) => u.pathname.startsWith('/p/'));
+  await expect(g.locator('.boarding-gate .bg-role b')).toContainText('님으로 탑승');
+  await g.click('text=탑승권 받기');
+  await g.click('text=뜯고 탑승하기');
+  await expect(g.locator('.role-bar.is-guest')).toContainText('PASSENGER');
+  await expect(g.locator('.save-btn')).toContainText('지갑에 있음');
   await ctx.close();
 });

@@ -1,7 +1,7 @@
 // 갤럭시 Z 폴드8 (접음·펼침): 탑승권의 보안 인쇄 — 홀로그램 씰·빨간 일련번호·미세 문자가
 // 스텁·본문의 글자와 겹치지 않고, 휴대폰을 기울이면 홀로그램 빛이 움직인다 (2026-12-03)
 import type { Browser, Page } from '@playwright/test';
-import { test, expect, createPlan, newPerson, boardAsGuest, seoulDay } from './fixtures';
+import { test, expect, createPlan, newPerson, boardAsGuest, seoulDay, authed, join } from './fixtures';
 
 const BIG = '.ticket--big';
 
@@ -69,6 +69,7 @@ test('기울이면 홀로그램 빛이 움직이고, 가만히 있으면 광택�
 
 /** 경유 도시가 있는 도쿄 여행 (기장) → 계획 주소 */
 async function tokyoViaOsaka(page: Page) {
+  if (!(await authed(page))) await join(page, '기장');
   await page.goto('/new');
   await page.fill('input[name=q]', '도쿄');
   await page.locator('#ac-dest li[data-i]').first().waitFor();
@@ -82,7 +83,6 @@ async function tokyoViaOsaka(page: Page) {
   await page.click('.composer-actions [data-save]');
   await page.locator('.issue-modal[open]').waitFor();
   await page.fill('.issue-modal input[name=ownerName]', '기장');
-  await page.fill('.issue-modal input[name=pw]', 'test1234');
   await page.click('[data-issue]');
   await page.waitForURL(/\/p\/\w+\//, { timeout: 20_000 });
   await page.locator('.sdt-modal[open]').waitFor();
@@ -108,7 +108,6 @@ async function moveTrip(page: Page, browser: Browser, url: string, start: number
   await g.click('text=정보 고치자고 하기');
   await g.locator('.sdt-modal[open] input[type=date]').fill(seoulDay(start));
   await g.locator('.sdt-modal[open] input[type=number]').first().fill(String(days));
-  await g.locator('.sdt-modal[open] input[placeholder="예: 민지"]').fill('민지');
   await g.locator('.sdt-modal[open] button[type=submit]').click();
   await expect(g.locator('.meta-pend li').first()).toBeVisible();
   await ctx.close();

@@ -2,7 +2,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { repo } from '@/server';
-import { isOwner, visitorId } from '@/server/auth';
+import { authorIds, isOwner } from '@/server/auth';
 import { findConflicts } from '@/lib/proposals';
 import OpCard from '@/components/collab/OpCard';
 import { metaText } from '@/lib/meta';
@@ -30,7 +30,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
   const pr = b.proposals.find((x) => x.no === Number(no));
   if (!pr) notFound();
   const owner = await isOwner(id);
-  const me = await visitorId();
+  const me = await authorIds();
   const open = pr.status === 'open';
   const conflicts = open ? findConflicts(b.items, pr.ops) : [];
   const moved = b.plan.version - pr.baseVersion;
@@ -98,7 +98,8 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               planId={id}
               no={pr.no}
               owner={owner}
-              mine={!!me && me === pr.authorId}
+              mine={me.includes(pr.authorId)}
+              authed={me.length > 0}
               open={open}
               total={pr.ops.length + (pr.meta || []).filter((m) => !m.state).length}
               conflicts={conflicts.length}
