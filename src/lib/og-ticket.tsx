@@ -289,7 +289,7 @@ export async function ticketImage(p: View, { brand = false }: { brand?: boolean 
     font('Noto+Sans+KR', 800, sans + big),
     font('JetBrains+Mono', 400, mono),
     font('JetBrains+Mono', 700, mono),
-    serif(`${dd.big}∞✓D-+via`),
+    serif(`${dd.big}∞✓D-+via0123456789%`),
   ]);
   const fonts = [
     s5 && { name: 'Sans', data: s5, weight: 500 as const, style: 'normal' as const },
@@ -426,9 +426,10 @@ export async function ticketImage(p: View, { brand = false }: { brand?: boolean 
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ position: 'relative', display: 'flex', width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}>
                   <img src={svgUri(ringSvg(ready.pct))} width={72} height={72} style={{ position: 'absolute', left: 0, top: 0 }} />
-                  <span style={{ fontFamily: 'Serif', fontSize: 28 }}>
+                  {/* 세 자리(100%)는 고리 안쪽(지름 약 58px)을 넘지 않게 작게 */}
+                  <span style={{ fontFamily: 'Serif', fontSize: ready.pct >= 100 ? 22 : 28 }}>
                     {ready.pct}
-                    <span style={{ fontSize: 15 }}>%</span>
+                    <span style={{ fontSize: ready.pct >= 100 ? 12 : 15 }}>%</span>
                   </span>
                 </div>
                 <span style={{ fontSize: 20, color: 'rgba(255,255,255,0.8)' }}>준비</span>
