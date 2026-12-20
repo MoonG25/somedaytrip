@@ -89,13 +89,6 @@ test('크게 보기에서 사진 다듬기: 사진첩·여행기에 바로 · �
   await expect(page.locator('#album .eyebrow')).toContainText('2장');
   const rb = (await photosOf(page, id)).find((p) => p.w === 800)!;
 
-  // 여행기 쓰는 칸도 열어 둔다 (같은 화면에서 다듬은 사진이 바로 바뀌는지)
-  await page.reload();
-  const rv = page.locator('#review');
-  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
-  await rv.getByRole('button', { name: '📷 사진 넣기' }).click();
-  await expect(rv.locator(`.rv-picker img[src="${rb.thumb}"]`)).toHaveCount(1);
-
   const al = page.locator('#album');
   await al.locator('[role=radio]:has-text("모아 보기")').click();
   await al.locator(`.ag-card:has(img[src="${rb.thumb}"])`).click();
@@ -131,7 +124,12 @@ test('크게 보기에서 사진 다듬기: 사진첩·여행기에 바로 · �
   // 크게 보기 · 모아 보기 · 여행기 고르기 칸이 새로 고치지 않아도 다듬은 사진
   await expect(lb.locator('.lb-card img')).toHaveAttribute('src', ed.src);
   await expect(al.locator(`.ag-card img[src="${ed.thumb}"]`)).toHaveCount(1);
-  await expect(rv.locator(`.rv-picker img[src="${ed.thumb}"]`)).toHaveCount(1);
+  // 여행기 쓰기 페이지의 사진 고르기도 다듬은 사진
+  const w = await page.context().newPage();
+  await w.goto(`/p/${id}/review/write`);
+  await w.locator('.wr-tools').getByRole('button', { name: '사진' }).click();
+  await expect(w.locator(`.rv-picker img[src="${ed.thumb}"]`)).toHaveCount(1);
+  await w.close();
   // 구운 파일: 큰 사진 600×600 흑백, 왼쪽(빨강이던 곳)이 오른쪽(파랑)보다 밝다 · 작은 사진 480×480
   const big = await sampleColors(page, await bytesOf(page, ed.src), [
     [0.2, 0.5],

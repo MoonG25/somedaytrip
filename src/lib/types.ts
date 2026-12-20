@@ -179,6 +179,10 @@ export interface Review {
   updatedAt: number;
   /** 지금 보는 사람이 쓴 글 */
   mine?: boolean;
+  /** false: 한 번도 발행하지 않은 글 (쓴 사람에게만 보인다) */
+  published?: boolean;
+  /** 임시저장한 고치는 중인 글 (쓴 사람에게만) */
+  draft?: { title: string; body: string; at: number };
 }
 
 export interface Photo {

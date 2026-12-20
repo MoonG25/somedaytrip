@@ -268,3 +268,15 @@ export async function seedTrip(page: Page) {
   await addItem(page, { day: 1, title: '점심 라멘', time: '12:30' });
   await addItem(page, { day: 2, title: '시부야 스카이', time: '16:00' });
 }
+
+/** 여행기 쓰기 페이지로 (계획 화면 위쪽 여행기 칸의 쓰기·고치기 단추) */
+export async function openWriter(page: Page) {
+  await page.locator('#review').getByRole('link', { name: /여행기 쓰기|내 여행기 고치기/ }).click();
+  await page.waitForURL(/\/review\/write$/);
+  await expect(page.locator('.wr .rv-seg').first()).toBeVisible();
+}
+/** 쓰기 페이지에서 발행하고 읽기 페이지로 */
+export async function publish(page: Page) {
+  await page.locator('.wr-bar').getByRole('button', { name: '발행', exact: true }).click();
+  await page.waitForURL(/\/review\/(?!write)[a-z0-9]+$/);
+}

@@ -1,92 +1,294 @@
 /* ==========================================================================
-   여행기: 목록 · 읽기 · 쓰기(사진 넣기·미리 보기) · 내보내기
-   읽는 글이라 책처럼: 넉넉한 줄 간격, 한 줄 길이 제한
+   여행기: 계획 위쪽 목록 · 읽기 페이지 · 쓰기 페이지(화면 전체) · 내보내기
+   읽는 글이라 책처럼: 넉넉한 줄 간격, 한 줄 길이 제한. 쓰는 화면도 읽는 글과 같은 글꼴·간격 (.rv-article)
    ========================================================================== */
 
+/* ---------- 계획 화면 위쪽: 여행기 목록 ---------- */
 .trip-reviews {
-  padding-top: clamp(48px, 7vw, 96px);
+  padding-top: clamp(32px, 5vw, 64px);
 }
 .rv-empty {
+  display: block;
   margin: 0;
-  padding: 22px;
+  padding: 20px 22px;
   border-radius: var(--radius);
   background: var(--field);
   font-size: 15px;
   line-height: 1.65;
   color: var(--ink-2);
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+.rv-empty:hover {
+  background: var(--field-hover);
 }
 .rv-list {
   display: grid;
-  gap: 14px;
+  gap: 12px;
   margin: 18px 0 0;
   padding: 0;
   list-style: none;
 }
-.rv-card {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--paper);
-  overflow: hidden;
+@media (min-width: 900px) {
+  .rv-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
-.rv-head {
+.rv-card {
+  --cv: 92px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  height: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.rv-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+.rv-card.has-cover {
+  grid-template-columns: var(--cv) minmax(0, 1fr);
+}
+.rv-cover {
+  display: grid;
+  place-items: center;
+  width: var(--cv);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--paper-2);
+}
+.rv-cover > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* 다듬은 사진은 비율대로 칸을 덮는다 (늘이지 않게) */
+.rv-cover > .ph-ed {
+  flex: none;
+  width: max(var(--cv), calc(var(--cv) * var(--ar, 1)));
+  max-width: none;
+}
+.rv-card-main {
   display: grid;
   gap: 4px;
-  width: 100%;
-  padding: 18px 22px;
-  text-align: left;
-  font: inherit;
-  color: inherit;
+  min-width: 0;
 }
 .rv-title {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.rv-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+.rv-badge.is-soft {
+  background: var(--paper-3);
+  color: var(--ink-2);
 }
 .rv-by {
   font-size: 13px;
 }
 .rv-excerpt {
-  margin-top: 4px;
-  font-size: 14.5px;
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ink-2);
 }
+@media (max-width: 480px) {
+  .rv-card {
+    --cv: 76px;
+    gap: 14px;
+    padding: 14px;
+  }
+  .rv-title {
+    font-size: 16.5px;
+  }
+}
+
+/* ---------- 읽는 글 (읽기 페이지 · 쓰기 페이지 같이) ---------- */
 .rv-article {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 4px 22px 8px;
-  font-size: 16.5px;
-  line-height: 1.85;
+  --fig-h: 82vh;
+  font-size: 17px;
+  line-height: 1.9;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .rv-article p {
-  margin: 0 0 1.1em;
+  margin: 0 0 1.15em;
   white-space: pre-line;
 }
-.rv-article h3 {
-  margin: 1.6em 0 0.6em;
-  font-size: 19px;
+.rv-article h2 {
+  margin: 1.9em 0 0.6em;
+  font-size: 21px;
+  font-weight: 750;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+.rv-article > h2:first-child {
+  margin-top: 0.4em;
+}
+.rv-article blockquote {
+  margin: 1.6em 0;
+  padding: 0.15em 0 0.15em 1.1em;
+  border-left: 3px solid var(--ink);
+  color: var(--ink-2);
+}
+.rv-article blockquote p {
+  margin: 0;
+}
+.rv-article hr {
+  height: auto;
+  margin: 2.4em 0;
+  border: 0;
+  text-align: center;
+}
+.rv-article hr::after {
+  content: '· · ·';
+  letter-spacing: 0.6em;
+  color: var(--ink-3);
 }
 .rv-article figure {
-  margin: 1.4em 0;
+  margin: 1.9em 0;
 }
-.rv-article img {
+/* 사진: 칸 폭을 다 쓰되 세로로 긴 사진은 화면 높이를 넘지 않게 (가운데) */
+.rv-article figure > img,
+.rv-article figure > .ph-ed {
   display: block;
-  width: 100%;
+  width: min(100%, calc(var(--fig-h) * var(--ar, 1.5)));
   height: auto;
+  margin-inline: auto;
   border-radius: 12px;
   background: var(--field);
 }
 .rv-article figcaption {
   margin-top: 8px;
   font-size: 13.5px;
+  line-height: 1.5;
+  text-align: center;
   color: var(--ink-3);
+}
+@media (max-width: 620px) {
+  .rv-article {
+    font-size: 16.5px;
+    line-height: 1.85;
+  }
+  .rv-article h2 {
+    font-size: 19.5px;
+  }
+}
+
+/* ---------- 읽기 페이지 ---------- */
+.rv-page {
+  max-width: 760px;
+  padding-top: clamp(24px, 4vw, 48px);
+  padding-bottom: clamp(48px, 8vw, 96px);
+}
+.rv-post-head {
+  display: grid;
+  gap: 10px;
+  padding: 18px 0 26px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+}
+.rv-post-head h1,
+.rv-locked h1 {
+  font-size: clamp(28px, 5.4vw, 42px);
+  font-weight: 800;
+  line-height: 1.28;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.rv-meta {
+  font-size: 14px;
+  color: var(--ink-3);
+}
+.rv-meta b {
+  color: var(--ink);
+}
+.rv-note {
+  justify-self: start;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--field);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.rv-note a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rv-locked {
+  display: grid;
+  gap: 14px;
 }
 .rv-acts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding: 6px 22px 20px;
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.rv-locked .rv-acts {
+  margin-top: 8px;
+  padding-top: 0;
+  border: 0;
+}
+.rv-acts .link-u {
+  font-size: 13.5px;
+}
+.rv-more {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 48px;
+}
+.rv-more ul {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.rv-more li a {
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.rv-more li a:hover {
+  border-color: var(--line-strong);
+}
+.rv-more li span {
+  font-size: 13px;
 }
 
 /* ---------- 내보내기 ---------- */
@@ -94,7 +296,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  padding: 0 22px 22px;
+  margin-top: 14px;
 }
 .rv-ex {
   display: grid;
@@ -139,92 +341,439 @@
 .rv-ex-how b {
   margin-right: 6px;
 }
+@media (max-width: 620px) {
+  .rv-export {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
-/* ---------- 쓰기 ---------- */
-.rv-editor {
+/* ==========================================================================
+   쓰기 페이지: 화면 전체 (위 막대 · 글 · 아래 칸 · 도구 줄). 높이는 자판을 뺀 보이는 높이(--vvh)
+   ========================================================================== */
+html.writing {
+  overflow: hidden;
+}
+html.writing .site-header,
+html.writing .site-footer {
+  visibility: hidden;
+}
+.wr {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--vvt, 0px);
+  z-index: 40;
   display: grid;
-  gap: 12px;
-  margin-top: 18px;
-  padding: clamp(16px, 2.4vw, 24px);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  height: var(--vvh, 100dvh);
   background: var(--paper);
 }
-.rv-editor .lbl {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.rv-title-in {
-  height: 52px;
-  font-size: 20px;
-  font-weight: 700;
-}
-.rv-tools {
+.wr-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  padding: 8px 12px;
+  padding-top: max(8px, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
 }
-.rv-count {
-  margin-left: auto;
+.wr-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 20px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+.wr-back:hover {
+  background: var(--field);
+}
+.wr-status {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+}
+.wr-count {
+  font-variant-numeric: tabular-nums;
+}
+.wr-status.is-over .wr-count {
+  color: var(--danger, #c2402f);
+  font-weight: 700;
+}
+.wr-bar .btn {
+  flex: none;
+}
+.wr-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wr-page {
+  display: grid;
+  grid-template-columns: minmax(0, 720px);
+  justify-content: center;
+  align-items: start;
+  column-gap: 32px;
+  padding: 20px 20px 56px;
+}
+.wr.has-side .wr-page {
+  grid-template-columns: minmax(0, 720px) clamp(232px, 28vw, 320px);
+}
+.wr-col {
+  min-width: 0;
+}
+.wr-where {
+  margin-bottom: 6px;
   font-size: 12.5px;
 }
-.rv-count.is-foot {
-  display: none;
+.rv-title-in {
+  display: block;
+  width: 100%;
+  margin-bottom: 18px;
+  padding: 2px 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  font: inherit;
+  font-size: clamp(24px, 4.6vw, 32px);
+  font-weight: 800;
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  outline: none;
 }
-/* 좁은 화면: 도구 줄을 한 줄에 (사진 넣기 · 소제목 · 미리 보기 · 일정). 글자 수는 저장 단추 옆으로 */
-@media (max-width: 620px) {
-  .rv-tools {
-    gap: 6px;
-  }
-  .rv-tools .chip {
-    height: 34px;
-    padding: 0 12px;
-    font-size: 13.5px;
-  }
-  .rv-tools .rv-count:not(.is-over) {
-    display: none;
-  }
-  .rv-count.is-foot {
-    display: inline;
-  }
+.rv-title-in::placeholder,
+.rv-body textarea::placeholder {
+  color: var(--ink-3);
+  opacity: 0.7;
 }
-@media (max-width: 380px) {
-  .rv-tools .chip {
-    padding: 0 10px;
-  }
-}
-/* 도구 줄: 긴 글 중간에서 사진을 넣을 때도 손 닿는 곳에 (화면 위 머리띠 아래에 붙는다) */
-.rv-dock {
-  position: sticky;
-  top: var(--sticky-top);
-  z-index: 4;
+
+/* 본문: 읽는 글과 같은 글꼴·간격. 글 칸은 테두리 없이 내용만큼 늘어난다 */
+.rv-body {
+  /* 쓰는 칸의 사진은 조금 작게: 자판·고르기 칸이 올라와도 사진 위아래 글이 같이 보이게 */
+  --fig-h: 42vh;
   display: grid;
-  gap: 10px;
-  margin-inline: calc(-1 * clamp(16px, 2.4vw, 24px));
-  padding: 8px clamp(16px, 2.4vw, 24px);
+  align-content: start;
+  min-height: 50vh;
+  cursor: text;
+}
+.rv-body textarea {
+  display: block;
+  width: 100%;
+  min-height: 1.9em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  outline: none;
+}
+@supports (field-sizing: content) {
+  .rv-body textarea,
+  .rv-title-in {
+    field-sizing: content;
+  }
+}
+.rv-seg:only-child {
+  min-height: 46vh;
+}
+.rv-seg:last-child:not(:only-child) {
+  min-height: calc(4 * 1.9em);
+}
+.rv-h {
+  margin: 1.2em 0 0.35em;
+  font-size: 21px !important;
+  font-weight: 750 !important;
+  line-height: 1.45 !important;
+  letter-spacing: -0.01em;
+}
+.rv-q {
+  margin: 0.8em 0;
+  padding: 0.15em 0 0.15em 1.1em !important;
+  border-left: 3px solid var(--ink) !important;
+  color: var(--ink-2) !important;
+}
+@media (max-width: 620px) {
+  .rv-h {
+    font-size: 19.5px !important;
+  }
+}
+/* 구분선: 읽는 글과 같은 '· · ·', 빼기 단추는 옆에 작게 */
+.rv-hr {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 3.2em;
+  cursor: default;
+}
+.rv-hr::before {
+  content: '· · ·';
+  letter-spacing: 0.6em;
+  color: var(--ink-3);
+}
+.rv-hr .rv-fig-x {
+  top: 50%;
+  right: 0;
+  width: 28px;
+  height: 28px;
+  transform: translateY(-50%);
+  font-size: 12px;
+  background: var(--field);
+  color: var(--ink-2);
+}
+
+/* 글 사이 사진 */
+.rv-fig {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 1.2em 0;
+  cursor: default;
+}
+.rv-fig-pic {
+  position: relative;
+  display: block;
+  max-width: 100%;
+}
+.rv-fig .ph-ed,
+.rv-fig-pic > img {
+  /* 칸 폭에 맞춰 줄어드는 틀이라 %폭은 0이 된다 → 높이로 정한 폭, 넘치면 칸 폭까지.
+     그림이 오기 전에도 같은 크기라, 넣은 사진을 보여 주는 스크롤이 그림 도착에 따라 달라지지 않는다 */
+  display: block;
+  width: calc(var(--fig-h) * var(--ar, 1.33));
+  max-width: 100%;
+  border-radius: 12px;
+  background: var(--paper-2);
+}
+.rv-fig-pic > img {
+  height: auto;
+  max-height: var(--fig-h);
+}
+.rv-fig figcaption {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.rv-fig-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgb(20 18 14 / 0.62);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.15s;
+}
+.rv-fig-x:hover {
+  background: rgb(20 18 14 / 0.85);
+}
+.rv-fig-gone {
+  display: grid;
+  place-items: center;
+  width: min(260px, 70vw);
+  aspect-ratio: 4 / 3;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+/* 올리는 중: 줄인 사진이 먼저 흐리게, 그 전엔 빈 틀이 숨 쉰다 */
+.rv-fig.is-pending img {
+  opacity: 0.5;
+}
+.rv-fig-ph {
+  display: block;
+  width: min(260px, 70vw);
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: var(--paper-2);
+  animation: rv-breathe 1.2s ease-in-out infinite alternate;
+}
+.rv-fig.is-pending figcaption {
+  color: var(--ink-2);
+}
+@keyframes rv-breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv-fig-ph {
+    animation: none;
+  }
+}
+
+/* 아래 칸: 사진 고르기 · 일정 (도구 줄 바로 위, 글을 다 가리지 않을 만큼) */
+.wr-sheet {
+  max-height: min(calc(var(--vvh, 100dvh) * 0.42), 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--field);
+}
+.rv-picker p {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.rv-picker ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rv-picker button {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
   background: var(--paper);
-  transition: top 0.5s var(--ease-out);
+}
+/* 사파리에서 비율로 정한 높이를 %로 못 받는 일이 있어 그림을 칸에 붙인다 */
+.rv-picker img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* 맨 앞 칸: 폰·컴퓨터에서 새 사진 올리기 */
+.rv-up {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  aspect-ratio: 1;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.rv-up b {
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 500;
+}
+.rv-up:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.rv-up.is-busy {
+  cursor: progress;
+  opacity: 0.7;
+}
+.rv-up:has(input:focus-visible) {
+  box-shadow: var(--ring);
+}
+.rv-picker .is-used img {
+  opacity: 0.55;
+}
+.rv-picker i {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+/* 도구 줄: 화면 맨 아래 (자판이 올라오면 자판 바로 위). 손가락 크기 단추, 그림 + 한 낱말 */
+.wr-tools {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 8px;
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.wr-tool {
+  display: grid;
+  flex: 1 1 0;
+  justify-items: center;
+  gap: 1px;
+  max-width: 96px;
+  min-height: 48px;
+  padding: 5px 4px 4px;
+  border-radius: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  transition: background-color 0.15s, color 0.15s;
+}
+.wr-tool b {
+  height: 22px;
+  font-size: 18px;
+  line-height: 22px;
+  font-weight: 700;
+}
+.wr-ico {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wr-ico-h {
+  font-family: var(--font-serif);
+  font-size: 21px !important;
+}
+.wr-ico-q {
+  font-family: var(--font-serif);
+  font-size: 26px !important;
+  line-height: 30px !important;
+}
+.wr-ico-hr {
+  letter-spacing: 0.08em;
+}
+.wr-tool:hover {
+  background: var(--field);
+}
+.wr-tool[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 /* ---------- 쓰면서 보는 일정 (ItinPeek) ----------
-   넓은 화면: 글 옆 칸에 붙어 따라온다. 좁은 화면: 도구 줄 아래 (사진 고르기와 번갈아) */
-.rv-write {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-.rv-editor.has-side {
-  grid-template-columns: minmax(0, 1fr) clamp(236px, 30%, 320px);
-  column-gap: clamp(16px, 2.4vw, 24px);
-  align-items: start;
-}
-.has-side .rv-dock {
-  margin-right: 0;
-  padding-right: 0;
-}
+   넓은 화면: 글 옆 칸에 붙어 따라온다. 좁은 화면: 도구 줄 위 아래 칸 (사진 고르기와 번갈아) */
 .rv-itin {
   padding: 10px;
   border-radius: 14px;
@@ -232,12 +781,11 @@
 }
 .rv-itin.is-side {
   position: sticky;
-  top: calc(var(--sticky-top) + 10px);
+  top: 18px;
   display: grid;
   /* 칸 높이(max-height)를 목록까지 내려보내 긴 날은 목록 안에서 굴린다 (없으면 목록이 칸 밖으로 흘러넘친다) */
   grid-template-rows: minmax(0, 1fr);
-  max-height: calc(100dvh - var(--sticky-top) - 20px);
-  transition: top 0.5s var(--ease-out);
+  max-height: calc(var(--vvh, 100dvh) - 160px);
 }
 .ip {
   display: grid;
@@ -371,307 +919,12 @@ button.ip-line[aria-expanded='true']::after {
   font-size: 13px;
 }
 
-/* 본문: 한 장의 종이에 글 조각과 사진이 차례로 놓인다 (글 조각은 테두리 없는 칸, 내용만큼 늘어난다) */
-.rv-body {
-  display: grid;
-  align-content: start;
-  min-height: 380px;
-  padding: 14px 16px 18px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  background: var(--field);
-  cursor: text;
-  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
-}
-.rv-body:hover {
-  background: var(--field-hover);
-}
-.rv-body:focus-within {
-  border-color: var(--ink);
-  background: var(--paper);
-  box-shadow: var(--ring);
-}
-.rv-seg {
-  display: block;
-  width: 100%;
-  min-height: calc(1.8em + 4px);
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  resize: none;
-  overflow: hidden;
-  font: inherit;
-  font-size: 16px;
-  line-height: 1.8;
-  color: var(--ink);
-  outline: none;
-}
-@supports (field-sizing: content) {
-  .rv-seg {
-    field-sizing: content;
-  }
-}
-.rv-seg::placeholder {
-  color: var(--ink-3);
-}
-/* 사진 뒤 빈 칸의 '이어 쓰기'는 흐리게: 여기 눌러 쓸 수 있다는 표시만 */
-.rv-seg:not(:first-child)::placeholder {
-  opacity: 0.55;
-}
-.rv-seg:only-child {
-  min-height: 340px;
-}
-.rv-seg:last-child:not(:only-child) {
-  min-height: calc(3 * 1.8em);
-}
-
-/* 글 사이 사진 */
-.rv-fig {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  margin: 10px 0 12px;
-  cursor: default;
-}
-.rv-fig-pic {
-  position: relative;
-  display: block;
-  max-width: 100%;
-}
-.rv-fig img {
-  display: block;
-  max-width: 100%;
-  max-height: 320px;
-  width: auto;
-  height: auto;
-  border-radius: 10px;
-  background: var(--paper-2);
-}
-.rv-fig figcaption {
-  font-size: 12.5px;
-  color: var(--ink-3);
-}
-.rv-fig-x {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: rgb(20 18 14 / 0.62);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  transition: background-color 0.15s;
-}
-.rv-fig-x:hover {
-  background: rgb(20 18 14 / 0.85);
-}
-.rv-fig-gone {
-  display: grid;
-  place-items: center;
-  width: min(260px, 70vw);
-  aspect-ratio: 4 / 3;
-  border: 1px dashed var(--line-strong);
-  border-radius: 10px;
-  font-size: 13px;
-  color: var(--ink-3);
-}
-/* 올리는 중: 줄인 사진이 먼저 흐리게, 그 전엔 빈 틀이 숨 쉰다 */
-.rv-fig.is-pending img {
-  opacity: 0.5;
-}
-.rv-fig-ph {
-  display: block;
-  width: min(260px, 70vw);
-  aspect-ratio: 4 / 3;
-  border-radius: 10px;
-  background: var(--paper-2);
-  animation: rv-breathe 1.2s ease-in-out infinite alternate;
-}
-.rv-fig.is-pending figcaption {
-  color: var(--ink-2);
-}
-@keyframes rv-breathe {
-  to {
-    opacity: 0.45;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rv-fig-ph {
-    animation: none;
-  }
-}
-.rv-count.is-over {
-  color: var(--danger, #c2402f);
-  font-weight: 700;
-}
-.rv-picker {
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--field);
-}
-.rv-picker p {
-  margin: 0 0 10px;
-  font-size: 13px;
-}
-.rv-picker ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: 8px;
-  max-height: min(260px, 32vh);
-  overflow: auto;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.rv-picker button {
-  position: relative;
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--paper);
-}
-/* 사파리에서 비율로 정한 높이를 %로 못 받는 일이 있어 그림을 칸에 붙인다 */
-.rv-picker img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-/* 맨 앞 칸: 폰·컴퓨터에서 새 사진 올리기 */
-.rv-up {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 2px;
-  aspect-ratio: 1;
-  border: 1.5px dashed var(--line-strong);
-  border-radius: 10px;
-  background: var(--paper);
-  font-size: 12px;
-  font-weight: 650;
-  text-align: center;
-  color: var(--ink-2);
-  cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
-}
-.rv-up b {
-  font-size: 22px;
-  line-height: 1;
-  font-weight: 500;
-}
-.rv-up:hover {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-.rv-up.is-busy {
-  cursor: progress;
-  opacity: 0.7;
-}
-.rv-up:has(input:focus-visible) {
-  box-shadow: var(--ring);
-}
-.rv-picker .is-used img {
-  opacity: 0.55;
-}
-.rv-picker i {
-  position: absolute;
-  right: 6px;
-  top: 6px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 800;
-}
-.rv-preview {
-  min-height: 380px;
-  padding: 8px 0;
-  border-top: 1px dashed var(--line);
-  border-bottom: 1px dashed var(--line);
-}
-.rv-preview-title {
-  max-width: 680px;
-  margin: 12px auto 4px;
-  padding: 0 22px;
-  font-size: 22px;
-}
-.rv-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.rv-foot small {
-  margin-left: auto;
-  font-size: 12.5px;
-}
-
-@media (max-width: 620px) {
-  .rv-body {
-    padding-inline: 12px;
-  }
-  .rv-fig img {
-    max-height: 260px;
-  }
-  .rv-export {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .rv-head,
-  .rv-acts {
-    padding-inline: 16px;
-  }
-  .rv-article {
-    padding-inline: 16px;
-    font-size: 16px;
-  }
-  .rv-export {
-    padding-inline: 16px;
-  }
-  .rv-foot small {
-    margin-left: 0;
-    width: 100%;
-  }
-}
-.rv-acts .link-u {
-  font-size: 13.5px;
-}
 
 /* 다듬은 사진(EditedImg, photo-edit.css)이 글 안에서 */
 .rv-article .ph-ed {
-  width: 100%;
   border-radius: 12px;
 }
-/* 쓰는 칸의 사진: 다듬은 사진도 다른 사진과 같은 높이로 */
-.rv-fig {
-  --fig-h: 320px;
-}
-.rv-fig .ph-ed,
-.rv-fig-pic > img {
-  /* 칸 폭에 맞춰 줄어드는 틀이라 %폭은 0이 된다 → 높이로 정한 폭, 넘치면 칸 폭까지.
-     그림이 오기 전에도 같은 크기라, 넣은 사진을 보여 주는 스크롤이 그림 도착에 따라 달라지지 않는다 */
-  width: calc(var(--fig-h) * var(--ar));
-  max-width: 100%;
-  border-radius: 10px;
-}
-.rv-fig-pic > img {
-  height: auto;
-  max-height: var(--fig-h);
-}
-@media (max-width: 620px) {
-  .rv-fig {
-    --fig-h: 260px;
-  }
+.wr-sheet.rv-itin {
+  padding: 12px;
+  border-radius: 0;
 }

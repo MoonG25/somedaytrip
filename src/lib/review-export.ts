@@ -1,5 +1,6 @@
 // 여행기 본문 읽기와 내보내기 (브라우저·테스트 모두에서 쓰는 순수 함수)
-// 본문 규칙: 빈 줄로 문단을 나눈다 · "## "로 시작하는 줄은 소제목 · [[사진:id]] 한 줄은 사진첩 사진
+// 본문 규칙: 빈 줄로 문단을 나눈다 · "## "로 시작하는 줄은 소제목("# "·"### "도 소제목으로 읽는다) · "> "로 시작하는 줄은 인용
+//   (이어지는 인용 줄은 한 덩이) · "---" 한 줄은 구분선 · [[사진:id]] 한 줄은 사진첩 사진
 //   (쓰는 사람이 알아보게 [[사진:id 센소지]]처럼 id 뒤에 이름을 붙여도 된다. 읽을 때는 id만 쓴다)
 // 내보내기: 글자(사진 자리는 [사진 01]) · HTML(서식째 붙여넣기, 파일) · 마크다운 · ZIP(사진 파일 + 글 파일)
 // 2026-12-02 조사: 네이버 블로그·카페는 붙여 넣은 사진이 "미노출될 수 있다"며 사진은 파일로 올리라고 안내하고,
@@ -9,8 +10,14 @@
 import { decodeEdit, encodeEdit, type PhotoEdit } from './photo-edit';
 
 /** 사진 블록의 edit: 그 자리에서 다듬은 값 (돌리기·자르기·색, src/lib/photo-edit.ts) */
-export type Block = { t: 'p'; text: string } | { t: 'h'; text: string } | { t: 'photo'; id: string; edit?: PhotoEdit };
+export type Block = { t: 'p'; text: string } | { t: 'h'; text: string } | { t: 'q'; text: string } | { t: 'hr' } | { t: 'photo'; id: string; edit?: PhotoEdit };
 
+/** 소제목 줄 (앞뒤 공백을 뗀 줄에 맞춘다). "#해시태그"처럼 띄어 쓰지 않은 것은 글 */
+export const HEADING_LINE = /^#{1,3}\s+(\S.*)$/;
+/** 인용 줄: ">" 뒤가 비었거나 한 칸 띄운 것 (">_<" 같은 글자는 글) */
+export const QUOTE_LINE = /^>(?:\s(.*)|$)/;
+/** 구분선 줄 */
+export const RULE_LINE = /^-{3,}$/;
 export const PHOTO_LINE = /^\[\[사진:([A-Za-z0-9_-]{1,40})(?:\s([^\]\n]*))?\]\]$/;
 const cleanLabel = (s: string) => s.replace(/[[\]\n|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
 /** 사진 줄: [[사진:id 이름 |편집값]] (이름·편집값은 없어도 된다) */
@@ -33,26 +40,51 @@ const photoKey = (b: { id: string; edit?: PhotoEdit | null }) => `${b.id}|${b.ed
 export function parseBody(body: string): Block[] {
   const out: Block[] = [];
   let para: string[] = [];
+  let quote: string[] | null = null;
   const flush = () => {
     const text = para.join('\n').trim();
     if (text) out.push({ t: 'p', text });
     para = [];
+    if (quote) {
+      const q = quote.join('\n').replace(/^\s*\n|\s+$/g, '');
+      if (q) out.push({ t: 'q', text: q });
+      quote = null;
+    }
   };
   for (const raw of body.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim();
+    const q = line.match(QUOTE_LINE);
+    if (q) {
+      if (!quote) {
+        flush();
+        quote = [];
+      }
+      quote.push((q[1] ?? '').trimEnd());
+      continue;
+    }
+    if (quote) flush();
     const ph = parsePhotoLine(line);
+    const h = line.match(HEADING_LINE);
     if (ph) {
       flush();
       out.push(ph.edit ? { t: 'photo', id: ph.id, edit: ph.edit } : { t: 'photo', id: ph.id });
-    } else if (/^##\s+\S/.test(line)) {
+    } else if (h) {
       flush();
-      out.push({ t: 'h', text: line.replace(/^##\s+/, '') });
+      out.push({ t: 'h', text: h[1].trim() });
+    } else if (RULE_LINE.test(line)) {
+      flush();
+      out.push({ t: 'hr' });
     } else if (!line) flush();
     else para.push(raw.trimEnd());
   }
   flush();
   return out;
 }
+
+/** 읽는 데 걸리는 시간(분): 한국어 글은 1분에 500자쯤 */
+export const readMinutes = (blocks: Block[]) => Math.max(1, Math.round(blocks.reduce((n, b) => n + ('text' in b ? b.text.replace(/\s+/g, '').length : 0), 0) / 500));
+/** 첫 사진 (목록의 대표 그림) */
+export const firstPhoto = (blocks: Block[]) => blocks.find((b): b is Extract<Block, { t: 'photo' }> => b.t === 'photo');
 
 export interface ExportPhoto {
   id: string;
@@ -97,6 +129,8 @@ export function toPlainText(d: ExportDoc) {
       const n = numberOf(b);
       if (n) parts.push(`[사진 ${pad2(n)}]`);
     } else if (b.t === 'h') parts.push(`■ ${b.text}`);
+    else if (b.t === 'q') parts.push(`“${b.text}”`);
+    else if (b.t === 'hr') parts.push('* * *');
     else parts.push(b.text);
   }
   return parts.join('\n\n') + '\n';
@@ -110,6 +144,8 @@ export function toHtmlFragment(d: ExportDoc, src?: (p: ExportPhoto & { n: number
   for (const b of d.blocks) {
     if (b.t === 'h') out.push(`<h2>${escHtml(b.text)}</h2>`);
     else if (b.t === 'p') out.push(`<p>${escHtml(b.text).replace(/\n/g, '<br>')}</p>`);
+    else if (b.t === 'q') out.push(`<blockquote><p>${escHtml(b.text).replace(/\n/g, '<br>')}</p></blockquote>`);
+    else if (b.t === 'hr') out.push('<hr>');
     else {
       const p = list[numberOf(b) - 1];
       if (!p) continue;
@@ -132,7 +168,7 @@ export function toHtmlFile(d: ExportDoc) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escHtml(d.title)}</title>
-<style>body{max-width:720px;margin:40px auto;padding:0 16px;font:17px/1.75 -apple-system,'Apple SD Gothic Neo','Pretendard',sans-serif;color:#222}img{max-width:100%;height:auto;border-radius:8px}figure{margin:28px 0}figcaption{font-size:14px;color:#777;margin-top:6px}h1{line-height:1.3}</style>
+<style>body{max-width:720px;margin:40px auto;padding:0 16px;font:17px/1.75 -apple-system,'Apple SD Gothic Neo','Pretendard',sans-serif;color:#222}img{max-width:100%;height:auto;border-radius:8px}figure{margin:28px 0}figcaption{font-size:14px;color:#777;margin-top:6px}h1{line-height:1.3}blockquote{margin:28px 0;padding:2px 0 2px 18px;border-left:3px solid #ccc;color:#444}hr{border:0;margin:36px 0;text-align:center}hr::after{content:'· · ·';letter-spacing:.4em;color:#999}</style>
 </head>
 <body>
 ${toHtmlFragment(d, (p) => photoFileName(p.n))}
@@ -149,6 +185,8 @@ export function toMarkdown(d: ExportDoc, src: (p: ExportPhoto & { n: number }) =
   for (const b of d.blocks) {
     if (b.t === 'h') parts.push(`## ${b.text}`);
     else if (b.t === 'p') parts.push(b.text.replace(/\n/g, '  \n'));
+    else if (b.t === 'q') parts.push(b.text.split('\n').map((l) => (l ? `> ${l}  ` : '>')).join('\n'));
+    else if (b.t === 'hr') parts.push('---');
     else {
       const p = list[numberOf(b) - 1];
       if (p) parts.push(`![${capOf(p) || `사진 ${pad2(p.n)}`}](${src(p)})`);

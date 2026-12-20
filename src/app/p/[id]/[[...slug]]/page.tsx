@@ -17,7 +17,7 @@ import TripReviews from '@/components/collab/TripReviews';
 import TodayNext from '@/components/collab/TodayNext';
 import { MemberProvider } from '@/components/collab/Viewer';
 import { photoDb, toPhoto } from '@/server/photos';
-import { reviewAuthors, reviewDb, toReview } from '@/server/reviews';
+import { reviewAuthors, reviewDb, toReview, visibleTo } from '@/server/reviews';
 import { ago } from '@/components/collab/util';
 import { opCounts } from '@/lib/proposals';
 import { pendingMeta, isBudgetOp } from '@/lib/meta';
@@ -85,11 +85,12 @@ export default async function PlanPage({ params }: Props) {
   // 여행기: 사진첩이 열리면(여행 중·다녀옴) 같이 열린다. 이미 쓴 글이 있으면 늘
   // 여행기 저장소를 못 읽으면(예: 운영 DB에 reviews 테이블이 아직 없을 때) 여행기 칸만 빼고 계획 화면은 그린다
   let reviewsReady = true;
+  const rme = reviewAuthors(me, id, owner);
   const reviews = !member
     ? []
     : await reviewDb()
         .list(id)
-        .then((rows) => rows.map((r) => toReview(r, reviewAuthors(me, id, owner))))
+        .then((rows) => rows.filter((r) => visibleTo(r, rme)).map((r) => toReview(r, rme)))
         .catch((e) => {
           console.error('[reviews]', e);
           reviewsReady = false;
@@ -121,11 +122,12 @@ export default async function PlanPage({ params }: Props) {
       {/* 여행 중에는 탑승권보다 먼저 오늘 · 다음 일정 */}
       {phase === 'during' ? <TodayNext plan={b.plan} items={b.items} now={Date.now()} /> : null}
       <LegacyBlock html={renderPlanHero(p, { owner, nowMonth })} plan={p} owner={owner} />
+      {/* 여행기는 계획 맨 위쪽에: 다녀온 뒤에는 글이 이 계획의 얼굴이다. 누르면 읽기 페이지로 */}
+      {member && reviewsReady && (albumOpen || reviews.length) ? <TripReviews plan={b.plan} reviews={reviews} photos={shots} /> : null}
       <PlanShell plan={b.plan} items={b.items} owner={owner} during={phase === 'during'} open={open.length} proposals={b.proposals.length} pending={pending} mine={mine} account={user ? { nick: user.nick, owns: byAccount, saved } : null}>
         <LegacyBlock html={renderPlanStory(p, { nowMonth })} plan={p} owner={owner} />
       </PlanShell>
       {albumOpen ? <PhotoAlbum plan={b.plan} owner={owner} initial={shots} /> : null}
-      {member && reviewsReady && (albumOpen || reviews.length) ? <TripReviews plan={b.plan} owner={owner} initial={reviews} photos={shots} items={b.items} /> : null}
       <section className="container plan-prep">
         <LegacyBlock html={renderPrep(p, { owner, editable: member })} plan={p} owner={owner} />
         <BudgetBoard plan={b.plan} owner={owner} pending={pendingMeta(pending).filter((x) => isBudgetOp(x.op) || (x.op.type === 'info' && x.op.field === 'travelers'))} mine={mine} />

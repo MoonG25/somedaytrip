@@ -104,3 +104,16 @@ describe('ZIP', () => {
     expect([...readFileSync(path.join(dir, 'out', '사진-01.jpg'))]).toEqual([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
   });
 });
+
+describe('인용 · 구분선 · # 소제목', () => {
+  const b2 = '# 12월 6일\n첫날.\n\n> 여행은\n> 사람이다\n\n---\n\n끝.';
+  it('읽기: 이어지는 인용 줄은 한 덩이, "---"는 구분선, "# "도 소제목', () => {
+    expect(parseBody(b2)).toEqual([{ t: 'h', text: '12월 6일' }, { t: 'p', text: '첫날.' }, { t: 'q', text: '여행은\n사람이다' }, { t: 'hr' }, { t: 'p', text: '끝.' }]);
+  });
+  it('내보내기: 글자는 “ ”·* * *, HTML은 blockquote·hr, 마크다운은 > ·---', () => {
+    const d = { title: '도쿄', blocks: parseBody(b2), photos: [] };
+    expect(toPlainText(d)).toBe('도쿄\n\n■ 12월 6일\n\n첫날.\n\n“여행은\n사람이다”\n\n* * *\n\n끝.\n');
+    expect(toHtmlFragment(d)).toContain('<blockquote><p>여행은<br>사람이다</p></blockquote>\n<hr>');
+    expect(toMarkdown(d, () => '')).toContain('> 여행은  \n> 사람이다  \n\n---\n\n끝.');
+  });
+});
