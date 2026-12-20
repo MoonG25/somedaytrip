@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Locator } from '@playwright/test';
-import { test, expect, createPlan, newPerson, boardAsGuest, finishTrip, uploadPhoto, makeJpeg, sampleColors, seedTrip, collectErrors } from './fixtures';
+import { test, expect, createPlan, newPerson, boardAsGuest, finishTrip, uploadPhoto, makeJpeg, sampleColors, seedTrip, collectErrors, signup, login, uid } from './fixtures';
 
 /** 쓰는 칸·읽는 글의 차례: 글 조각(첫 줄)과 사진 */
 const order = (box: Locator) =>
@@ -401,4 +401,70 @@ test('기장이 쓴 여행기는 다른 기기에서도 기장으로 들어오�
   const res = await f.evaluate(async (pid) => (await fetch(`/api/p/${pid}/reviews`)).json(), id);
   expect(res.reviews.some((r: { mine?: boolean }) => r.mine)).toBe(false);
   await fctx.close();
+});
+
+test('기장 a와 승객 b가 한 계획에 각자 여행기: b는 a가 올린 글을 읽고, 둘이 동시에 써도 서로 덮지 않는다', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const { url } = await createPlan(page, { place: '도쿄', pw: 'captain1' });
+  await finishTrip(page, browser, url);
+  await page.reload();
+  const rv = page.locator('#review');
+  const card = (root: Locator, title: string) => root.locator('.rv-card', { hasText: title });
+
+  // a(기장)가 먼저 써서 올린다
+  await rv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
+  await rv.locator('.rv-title-in').fill('기장의 도쿄');
+  await rv.locator('.rv-seg').first().fill('기장이 쓴 첫 줄.');
+  await rv.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(rv.locator('.rv-card')).toHaveCount(1);
+
+  // b(승객, 계정으로 로그인)는 a의 글을 읽을 수 있고, 고치기는 없다
+  const { page: g, ctx } = await newPerson(browser);
+  const email = `b-${uid()}@example.com`;
+  await signup(g, { email, nick: `준호${uid()}` });
+  await boardAsGuest(g, url, '준호');
+  const grv = g.locator('#review');
+  await card(grv, '기장의 도쿄').locator('.rv-head').click();
+  await expect(card(grv, '기장의 도쿄').locator('.rv-article')).toContainText('기장이 쓴 첫 줄.');
+  await expect(card(grv, '기장의 도쿄').locator('.rv-by')).not.toContainText('(나)');
+  await expect(grv.getByRole('button', { name: '고치기', exact: true })).toHaveCount(0);
+
+  // 둘이 동시에 쓰는 칸을 연다: b의 칸은 빈 새 글(a의 글이 아니다)
+  await rv.getByRole('button', { name: '내 여행기 고치기' }).click();
+  await grv.getByRole('button', { name: '✍️ 여행기 쓰기' }).click();
+  await expect(grv.locator('.rv-title-in')).toHaveValue('');
+  await rv.locator('.rv-seg').first().fill('기장이 쓴 첫 줄.\n기장이 고친 둘째 줄.');
+  await grv.locator('.rv-title-in').fill('준호의 도쿄');
+  await grv.locator('.rv-seg').first().fill('준호가 쓴 첫 줄.');
+  // b가 먼저 저장하고, 칸을 열어 둔 a가 이어서 저장한다
+  await grv.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(grv.locator('.rv-card')).toHaveCount(2);
+  await rv.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(card(rv, '기장의 도쿄').locator('.rv-article')).toContainText('기장이 고친 둘째 줄.');
+
+  // 새로 열면 둘 다 두 편: 자기 글만 (나), 내용은 각자 마지막으로 저장한 그대로
+  for (const [p, mine, other] of [
+    [page, '기장의 도쿄', '준호의 도쿄'],
+    [g, '준호의 도쿄', '기장의 도쿄'],
+  ] as const) {
+    await p.reload();
+    const r = p.locator('#review');
+    await expect(r.locator('.rv-card')).toHaveCount(2);
+    await expect(card(r, mine).locator('.rv-by')).toContainText('(나)');
+    await expect(card(r, other).locator('.rv-by')).not.toContainText('(나)');
+    await card(r, '기장의 도쿄').locator('.rv-head').click();
+    await expect(card(r, '기장의 도쿄').locator('.rv-article')).toContainText('기장이 고친 둘째 줄.');
+    await card(r, '준호의 도쿄').locator('.rv-head').click();
+    await expect(card(r, '준호의 도쿄').locator('.rv-article')).toContainText('준호가 쓴 첫 줄.');
+  }
+  await ctx.close();
+
+  // b가 휴대폰에서 같은 계정으로 들어오면 b의 글을 고친다 (a의 글이 아니다)
+  const { page: m, ctx: mctx } = await newPerson(browser, { viewport: { width: 416, height: 581 }, isMobile: true, hasTouch: true });
+  await login(m, email);
+  await boardAsGuest(m, url);
+  const mrv = m.locator('#review');
+  await mrv.getByRole('button', { name: '내 여행기 고치기' }).click();
+  await expect(mrv.locator('.rv-title-in')).toHaveValue('준호의 도쿄');
+  await mctx.close();
 });
