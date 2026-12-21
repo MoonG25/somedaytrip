@@ -11,7 +11,7 @@ import type { Item, Photo, Plan, Review } from '@/lib/types';
 import { parsePhotoLine, photoAr, photoLine, runAr } from '@/lib/review-export';
 import { exitWords, fromSegs, insertAt, isWords, removeAt, segKey, segRuns, settle, toSegs, toText, toWords, type Seg } from '@/lib/review-segs';
 import { toast } from './util';
-import { isImageFile, onPhotoChange, sendPhoto, withPhoto } from './photo-upload';
+import { PHOTO_ACCEPT, isImageFile, onPhotoChange, sendPhoto, withPhoto } from './photo-upload';
 import { myName } from './MetaPanel';
 import type { PhotoEdit } from '@/lib/photo-edit';
 import EditedImg from './EditedImg';
@@ -590,7 +590,7 @@ export default function ReviewWriter({ plan, items, photos: initialPhotos, initi
                 <span>{up ? `올리는 중 ${up.done}/${up.total}` : '사진 올리기'}</span>
                 <input
                   type="file"
-                  accept="image/*,.heic,.heif"
+                  accept={PHOTO_ACCEPT}
                   multiple
                   hidden
                   disabled={!!up}

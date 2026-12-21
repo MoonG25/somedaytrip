@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Photo, Plan } from '@/lib/types';
-import { isImageFile, onPhotoChange, sendEdit, sendPhoto, withPhoto } from './photo-upload';
+import { PHOTO_ACCEPT, isImageFile, onPhotoChange, sendEdit, sendPhoto, withPhoto } from './photo-upload';
 import { decodeEdit, encodeEdit, type PhotoEdit } from '@/lib/photo-edit';
 import Modal from './Modal';
 import PhotoEditor from './PhotoEditor';
@@ -163,7 +163,7 @@ export default function PhotoAlbum({ plan, owner, initial }: { plan: Plan; owner
           ) : null}
           <label className={`btn btn--sm btn--solid album-up${busy ? ' is-busy' : ''}`}>
             {busy ? `올리는 중 ${busy.done}/${busy.total}` : '📸 사진 올리기'}
-            <input ref={fileRef} type="file" accept="image/*,.heic,.heif" multiple hidden disabled={!!busy} onChange={(e) => pick(e.target.files)} />
+            <input ref={fileRef} type="file" accept={PHOTO_ACCEPT} multiple hidden disabled={!!busy} onChange={(e) => pick(e.target.files)} />
           </label>
         </div>
       </header>

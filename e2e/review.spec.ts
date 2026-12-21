@@ -289,6 +289,7 @@ test('사진첩이 비어도 쓰던 자리에서 바로 올려 넣는다 · 빼�
   await tools(page).getByRole('button', { name: '사진' }).click();
   const up = page.locator('.rv-up');
   await expect(up).toContainText('사진 올리기');
+  await expect(up.locator('input')).toHaveAttribute('accept', 'image/*'); // 휴대폰에서 파일 앱 말고 사진 고르기
   await up.locator('input').setInputFiles([
     { name: 'a.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(browser, '#e66') },
     { name: 'b.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(browser, '#69c') },

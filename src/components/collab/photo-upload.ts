@@ -6,6 +6,9 @@ import { bake, encodeEdit, isEdited, type PhotoEdit } from '@/lib/photo-edit';
 
 export const PHOTO_EVENT = 'sdt:photo';
 
+/** 사진 고르는 칸의 accept. 확장자(.heic 등)를 섞으면 '모든 파일'로 바꿔 파일 앱을 여는 안드로이드 브라우저가 있어 이것만 쓴다 (HEIC도 image/*에 든다) */
+export const PHOTO_ACCEPT = 'image/*';
+
 export const isImageFile = (f: File) => /^image\//.test(f.type) || /\.(hei[cf]|jpe?g|png|webp)$/i.test(f.name);
 
 /** onThumb: 줄인 작은 사진을 올리기 전에 먼저 받는다 (올리는 동안 그 자리에 보여 주기) */

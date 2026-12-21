@@ -29,6 +29,7 @@ test('출발일이 되면 사진첩이 열리고, 찍은 시각·장소대로 �
   const raw = await g.screenshot({ type: 'jpeg', clip: { x: 0, y: 0, width: 640, height: 480 } });
   const jpg = withExif(raw, { date: `${today().replace(/-/g, ':')} 10:30:00`, offset: '+09:00', lat: 35.7149, lng: 139.7966 });
   await g.goto(url);
+  await expect(g.locator('#album .album-up input')).toHaveAttribute('accept', 'image/*'); // 휴대폰에서 파일 앱 말고 사진 고르기
   await g.locator('#album .album-up input').setInputFiles({ name: 'tokyo.jpg', mimeType: 'image/jpeg', buffer: jpg });
   await expect(g.locator('#album .eyebrow')).toContainText('1장');
   // 3D 갤러리
